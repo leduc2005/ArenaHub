@@ -1,0 +1,23 @@
+# Reference repositories (cloned for pattern audit)
+reference_repos/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Node & Flutter (for future stages)
+node_modules/
+.dart_tool/
+.packages
+build/
+.env
+
+# Logs
+*.log
