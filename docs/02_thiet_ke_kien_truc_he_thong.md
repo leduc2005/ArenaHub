@@ -11,12 +11,18 @@
 4. Cấu trúc cây Widget: Shell + Media toàn cục
 5. Luồng dữ liệu Offline-First (Sequence)
 6. Luồng tỷ số trực tiếp & chat Realtime (Sequence)
+   - 6A. Xác thực JWT & chế độ Khách (Sequence)
+   - 6B. Phát Podcast nền & Audio Focus (Sequence)
 7. Máy trạng thái vòng đời ứng dụng (Lifecycle State Machine)
 8. Pipeline xử lý 3 cảm biến
 9. Mô hình dữ liệu (MongoDB + Hive)
 10. Sơ đồ triển khai (Deployment)
-11. Bảng quyết định kiến trúc (ADR)
-12. Câu hỏi bảo vệ dự kiến
+11. Hợp đồng API ↔ Màn hình (API Contract Map)
+12. Chiến lược xử lý lỗi (Failure → UI State)
+13. Bảo mật
+14. Chiến lược kiểm thử
+15. Bảng quyết định kiến trúc (ADR)
+16. Câu hỏi bảo vệ dự kiến
 
 ---
 
@@ -282,6 +288,88 @@ sequenceDiagram
 
 ---
 
+## 6A. Xác thực JWT & chế độ Khách
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Người dùng
+    participant APP as AuthProvider
+    participant H as Hive app_state_box
+    participant API as Backend /auth
+    participant S as Socket.io
+
+    U->>APP: Mở app (Splash)
+    APP->>H: đọc token + favoriteTeams
+    alt Có token còn hạn
+        APP->>API: GET /users/me (Bearer token)
+        API-->>APP: 200 User → trạng thái LOGGED_IN
+    else Không có token / hết hạn (401)
+        APP->>H: xóa token → trạng thái GUEST
+    end
+    APP->>S: connect (auth.token = JWT hoặc rỗng)
+    S->>S: có token hợp lệ → socket.user = User<br/>không có token → socket.user = null (chỉ đọc)
+    Note over U,S: Khách vẫn join_match_room, nhận tỷ số & đọc chat
+    U->>APP: Bấm "Đăng nhập để bình luận" (07 · Chat)
+    APP->>API: POST /auth/login { email, password }
+    API->>API: bcrypt.compare → ký JWT (hạn 7 ngày)
+    API-->>APP: { token, user }
+    APP->>H: lưu token + user
+    APP->>API: PUT /users/me/preferences (đồng bộ đội đã chọn lúc Onboarding)
+    APP->>S: disconnect → connect lại với token mới → rejoin room
+    U->>S: send_match_comment
+    S-->>U: new_match_comment (phát cho cả room)
+```
+
+**Tại sao?**
+- **Chế độ Khách là trạng thái hợp lệ, không phải lỗi:** người dùng dùng được 95% tính năng (đọc, xem, nghe, xem tỷ số) mà không cần tài khoản. Chỉ **ghi** dữ liệu gắn danh tính (bình luận) mới yêu cầu đăng nhập → giảm tỷ lệ rời bỏ khi mới cài.
+- **Socket chấp nhận kết nối không token nhưng ở chế độ chỉ đọc:** nếu bắt buộc JWT, khách sẽ không nhận được tỷ số realtime. Server kiểm tra `socket.user` tại sự kiện `send_match_comment` → trả `error { code: 'AUTH_REQUIRED' }` nếu là khách.
+- **Đội yêu thích chọn ở Onboarding lưu Hive trước, đồng bộ lên server sau khi đăng nhập:** khách vẫn được cá nhân hóa; không mất lựa chọn khi đăng ký muộn.
+- **Kết nối lại socket sau khi đăng nhập:** danh tính gắn ở handshake → phải handshake lại để server biết người dùng mới.
+- **401 ở bất kỳ request nào → Interceptor của Dio xóa token, chuyển về GUEST** (không crash, không đá người dùng ra màn hình đăng nhập).
+
+---
+
+## 6B. Phát Podcast nền & Audio Focus
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Người dùng
+    participant UI as PodcastHub / MiniPlayer
+    participant GA as GlobalAudioProvider
+    participant JA as just_audio + audio_session
+    participant MV as MiniVideoProvider
+    participant H as Hive app_state_box
+    participant OS as Android/iOS
+
+    U->>UI: Bấm Play một tập
+    UI->>GA: play(episode)
+    GA->>MV: pause() nếu video đang phát (Audio Focus nội bộ)
+    GA->>JA: setAudioSource(MediaItem) + play()
+    JA->>OS: xin audio focus + bật Foreground Service
+    GA-->>UI: notifyListeners → MiniPlayer hiện trên NavBar
+    loop Mỗi 5 giây khi đang phát
+        GA->>H: lưu episodeId + positionSeconds
+    end
+    U->>OS: Tắt màn hình
+    OS-->>U: Vẫn phát + điều khiển trên Lock Screen
+    OS->>JA: Cuộc gọi đến / rút tai nghe
+    JA->>GA: interruption → pause()
+    GA->>H: lưu vị trí ngay
+    U->>UI: Mở video highlight
+    UI->>MV: play(video)
+    MV->>GA: pause() (không phát chồng 2 nguồn)
+    Note over GA,H: Mở lại app hôm sau → Splash đọc Hive →<br/>MiniPlayer "Nghe tiếp từ 05:42"
+```
+
+**Tại sao?**
+- **Một `GlobalAudioProvider` duy nhất (singleton qua GetIt):** MiniPlayer, Full Player, Podcast Hub cùng đọc một nguồn trạng thái → không bao giờ lệch (ví dụ Hub hiện "đang phát" nhưng MiniPlayer hiện "tạm dừng").
+- **Audio Focus 2 cấp:** cấp app (audio ↔ video loại trừ nhau, do ta tự viết) và cấp OS (app khác, cuộc gọi — giao cho `audio_session`).
+- **Lưu vị trí theo 3 sự kiện** (mỗi 5 s, khi bị gián đoạn, khi `inactive`) → khôi phục chính xác "Nghe tiếp" ở màn 05a.
+
+---
+
 ## 7. Máy trạng thái vòng đời ứng dụng
 
 ```mermaid
@@ -458,6 +546,38 @@ erDiagram
 - **Index:** `Article {category, publishedAt:-1}` (lọc + sắp xếp feed), `Match {status, startTime}`, `Comment {matchId, createdAt}`, `sourceId` unique (chống trùng khi cron chạy lại).
 - **Hive lưu entity đã chuẩn hóa giống JSON API** → cùng một `fromJson` dùng cho cả dữ liệu mạng lẫn cache.
 
+### 9.1. Mô hình dữ liệu cục bộ (Hive)
+
+```mermaid
+erDiagram
+    NEWS_CACHE_BOX ||--o{ ARTICLE : "key = category_page"
+    BOOKMARKS_BOX ||--o{ ARTICLE : "key = articleId, có contentHtml"
+    MATCHES_CACHE_BOX ||--o{ MATCH : "key = date_status"
+    APP_STATE_BOX ||--|| PLAYBACK_AND_SENSOR_STATE : "key = state"
+    APP_STATE_BOX ||--o| AUTH_SESSION : "key = session"
+    PLAYBACK_AND_SENSOR_STATE {
+        string lastPodcastEpisodeId
+        int lastAudioPositionSeconds
+        string lastVideoId
+        int lastVideoPositionSeconds
+        bool autoLightSensorReaderMode
+        bool shakeToRefreshEnabled
+        bool autoRotateVideoEnabled
+        string appThemeMode
+        int shakeHintShownCount
+    }
+    AUTH_SESSION {
+        string token
+        string userId
+        string displayName
+        array favoriteTeams
+        array favoriteSports
+        bool onboardingDone
+    }
+```
+
+**Tại sao thêm `shakeHintShownCount` và `onboardingDone`?** Gợi ý "📳 Lắc để…" chỉ hiện 3 lần đầu (UI/UX P5) → cần bộ đếm bền vững. `onboardingDone` quyết định Splash đi tới Onboarding hay vào thẳng Home (Flow 1).
+
 ---
 
 ## 10. Sơ đồ triển khai
@@ -481,7 +601,79 @@ flowchart LR
 
 ---
 
-## 11. Bảng quyết định kiến trúc (ADR tóm tắt)
+## 11. Hợp đồng API ↔ Màn hình (API Contract Map)
+
+> Bảng này nối **System Design** với **Figma**: mỗi màn hình gọi đúng endpoint/sự kiện nào, dữ liệu cache ở đâu.
+
+| Màn hình (Figma) | REST / Socket | Hive cache | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| 00 Splash | `GET /users/me` (nếu có token) | `app_state_box` | Khôi phục MiniPlayer, quyết định đi Onboarding hay Home |
+| 01 Onboarding / 01b Login / 01c Register | `POST /auth/login`, `POST /auth/register`, `PUT /users/me/preferences` | `app_state_box.session` | Khách: chỉ lưu Hive |
+| 02 News Feed | `GET /news?category=&page=&limit=10` | `news_cache_box` | Cache-then-Network, cuộn vô hạn |
+| 02s Tìm kiếm | `GET /news?search=<q>` | — (không cache) | Debounce 400 ms khi gõ |
+| 03 Reader | `GET /news/:id` | `bookmarks_box` (khi lưu) | Bài đã lưu đọc được offline |
+| 04 Highlights / Shorts | `GET /videos?category=&isShort=` | — | Stream từ YouTube iframe |
+| 05a Podcast Hub / 05b Player | `GET /podcasts?category=` | `app_state_box` (vị trí nghe) | Stream MP3 từ CDN |
+| 06 Match Center | `GET /matches?sportType=&status=&date=` | `matches_cache_box` | Lắc = gọi lại endpoint này |
+| 07 Match Detail · Thống kê | `GET /matches/:id` + socket `match_score_updated` | — | Join room `match:<id>` |
+| 07 · Video | `GET /videos/:highlightVideoId` | — | Mở player 04b |
+| 07 · BXH | `GET /matches/:id/standings` | — | Bảng xếp hạng giải của trận |
+| 07 · Chat | `GET /matches/:id/comments?after=`, socket `send_match_comment` / `new_match_comment` / `viewer_count` | — | Khách: chỉ đọc |
+| 08 Profile | `GET /users/me`, `PUT /users/me/preferences` | `bookmarks_box`, `app_state_box` | 3 công tắc cảm biến lưu Hive |
+
+---
+
+## 12. Chiến lược xử lý lỗi (Failure → UI State)
+
+```mermaid
+flowchart LR
+    EX["Exception tầng Data<br/>DioException / HiveError / SocketException"] --> MAP["RepositoryImpl<br/>bắt & chuyển đổi"]
+    MAP --> F1["OfflineFailure"]
+    MAP --> F2["ServerFailure (5xx, timeout)"]
+    MAP --> F3["AuthFailure (401)"]
+    MAP --> F4["CacheFailure"]
+    MAP --> F5["ValidationFailure (400)"]
+    F1 --> U1["Banner hổ phách 'Đang xem ngoại tuyến'<br/>+ dữ liệu cache"]
+    F2 --> U2["Snackbar 'Không thể làm mới' + nút Thử lại<br/>giữ dữ liệu cũ"]
+    F3 --> U3["Xóa token → chế độ Khách<br/>+ bottom sheet Đăng nhập khi cần"]
+    F4 --> U4["Empty state + nút Tải lại"]
+    F5 --> U5["Text lỗi đỏ dưới ô nhập (form)"]
+```
+
+**Tại sao?** Mỗi loại lỗi có **đúng một cách hiển thị** → nhất quán trên 5 module; designer vẽ đúng 5 trạng thái lỗi trong Figma, developer ánh xạ 1-1. Exception không bao giờ lọt lên tầng Presentation (được gói trong `Either<Failure, T>`).
+
+---
+
+## 13. Bảo mật
+
+| Rủi ro | Biện pháp |
+| :--- | :--- |
+| Lộ mật khẩu | `bcryptjs` hash (salt 10), không bao giờ trả `passwordHash` trong response |
+| Mạo danh trong chat | `userName` lấy từ JWT phía server, bỏ qua dữ liệu client gửi |
+| Spam bình luận | Rate limit 1 tin / 2 s / user (socket) + `express-rate-limit` cho REST auth (chống dò mật khẩu) |
+| Nội dung độc hại | Giới hạn 300 ký tự, lọc từ cấm, escape HTML khi hiển thị |
+| XSS từ `contentHtml` bài báo RSS | Backend làm sạch HTML (whitelist thẻ `p, h2, img, blockquote, a`), app render bằng widget HTML không chạy script |
+| Lộ API key bên thứ ba | Key chỉ nằm trong `.env` của backend (đã `.gitignore`) |
+| Token hết hạn | JWT hạn 7 ngày; 401 → về chế độ Khách |
+
+---
+
+## 14. Chiến lược kiểm thử
+
+| Tầng | Loại test | Công cụ | Ví dụ |
+| :--- | :--- | :--- | :--- |
+| Domain | Unit test | `flutter_test`, `mocktail`, `dartz` | `GetNews` trả `Right(list)` khi repo thành công |
+| Data | Unit test | mock Dio + Hive | Repo trả cache khi `NetworkInfo.isConnected == false` |
+| Sensors | Unit test thuần logic | stream giả lập | Chuỗi lux `[60, 20, 20, …]` → chỉ chuyển sepia sau 2 s; lắc 5 đỉnh liên tiếp → callback gọi **1** lần |
+| Presentation | Widget test | `flutter_test` | MiniPlayer hiện khi `GlobalAudioProvider.current != null` |
+| Backend | API test | `jest` + `supertest` | `POST /comments` không token → 401 |
+| Thủ công | Kịch bản demo | Thiết bị thật | Bật máy bay → banner offline; che cảm biến → Dark Sepia; xoay máy → fullscreen |
+
+**Tại sao tách logic cảm biến khỏi plugin?** `ShakeDetector`/`LightHysteresisFilter` nhận `Stream<double>` → test được bằng dữ liệu giả, không cần điện thoại thật.
+
+---
+
+## 15. Bảng quyết định kiến trúc (ADR tóm tắt)
 
 | # | Quyết định | Phương án thay thế | Lý do chọn |
 | :-: | :--- | :--- | :--- |
@@ -496,10 +688,12 @@ flowchart LR
 | ADR-09 | Orientation từ Accelerometer | Gyroscope | Đúng vật lý; hoạt động khi khóa xoay |
 | ADR-10 | Backend aggregator + cron | App gọi thẳng API | Bảo mật key, tiết kiệm quota, chuẩn hóa dữ liệu |
 | ADR-11 | Live Match Simulator | Chỉ dữ liệu thật | Đảm bảo demo realtime bất kể lịch thi đấu |
+| ADR-12 | Socket cho phép Khách kết nối chỉ đọc | Bắt buộc JWT mới kết nối | Khách vẫn xem tỷ số realtime; chỉ chặn hành động ghi |
+| ADR-13 | Phân loại `Failure` → 5 trạng thái UI cố định | Hiển thị lỗi tùy từng màn | Nhất quán, ánh xạ 1-1 với Figma |
 
 ---
 
-## 12. Câu hỏi bảo vệ dự kiến & gợi ý trả lời
+## 16. Câu hỏi bảo vệ dự kiến & gợi ý trả lời
 
 **Q1. Clean Architecture có làm phức tạp quá mức cho app sinh viên không?**
 → Có thêm file, nhưng đổi lại: (1) test use case không cần emulator; (2) 5 module làm song song không đụng nhau; (3) chứng minh: đổi nguồn dữ liệu Hive→SQLite chỉ sửa 1 file `*_local_ds.dart`. Với app 5 tính năng + offline + realtime, độ phức tạp này là hợp lý.
@@ -530,3 +724,9 @@ flowchart LR
 
 **Q10. Dữ liệu bên ngoài lỗi hoặc hết quota thì sao?**
 → Aggregator bắt lỗi từng nguồn độc lập (một nguồn lỗi không ảnh hưởng nguồn khác), giữ dữ liệu cũ trong MongoDB; seed data đảm bảo luôn có nội dung tối thiểu.
+
+**Q11. Khách không có JWT thì nhận tỷ số realtime bằng cách nào?**
+→ Socket chấp nhận kết nối không token, gắn `socket.user = null`. Khách join room và nhận `match_score_updated`, `new_match_comment` bình thường; chỉ `send_match_comment` bị từ chối với mã `AUTH_REQUIRED` → app mở bottom sheet đăng nhập.
+
+**Q12. Token lưu ở Hive có an toàn không?**
+→ Với phạm vi đồ án, token lưu trong `app_state_box` (sandbox riêng của app, app khác không đọc được) và hết hạn sau 7 ngày. Hướng nâng cấp: chuyển sang `flutter_secure_storage` (Android Keystore / iOS Keychain) — chỉ sửa 1 file `auth_local_ds.dart` nhờ Clean Architecture.

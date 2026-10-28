@@ -18,6 +18,8 @@
 
 ## 2. Design Tokens
 
+> ⚠️ **Đang cân nhắc đổi bảng màu** – xem đề xuất tại [`06_de_xuat_bang_mau.md`](06_de_xuat_bang_mau.md). Khi chốt phương án, chỉ cần thay giá trị HEX trong mục 2.1/2.2; **tên token giữ nguyên** nên Figma Variables và `AppColors` trong Flutter không phải đổi tên.
+
 ### 2.1. Bảng màu – Dark Theme (mặc định)
 
 | Token | HEX | Dùng cho | Vì sao |
@@ -65,7 +67,9 @@
 - **Lưới 8pt:** khoảng cách 4 · 8 · 12 · 16 · 24 · 32. Lề màn hình 16. *Vì sao:* nhất quán, khớp mật độ điểm ảnh Android/iOS, dễ chia đôi.
 - **Bo góc:** card 16, chip/nút 999 (viên thuốc), ảnh thumbnail 12, mini-player 16. *Vì sao:* góc tròn lớn = thân thiện, hiện đại (Material 3).
 - **Chuyển động:** 200 ms (micro: nhấn, đổi chip) · 300 ms (mở sheet, mini-player mở rộng) · easing `easeOutCubic`. Hero animation cho ảnh bài báo/thumbnail video → giữ ngữ cảnh "vật thể này đang phóng to", người dùng không bị lạc.
-- **Vùng chạm tối thiểu 48×48 dp** (chuẩn Material/WCAG).
+- **Vùng chạm tối thiểu 48×48 dp** (chuẩn Material/WCAG). Icon có thể vẽ 24 dp, nút tròn hiển thị 36–40 dp, nhưng **khung bấm (hit area) phải 48×48** – trong Figma: bọc icon bằng frame 48×48 trong suốt và gắn prototype vào frame đó.
+- **Safe area:** status bar 44–47 dp (trên), home indicator 34 dp (dưới). App bar bắt đầu từ y = 47; NavigationBar cao 80 dp (Material 3) đã gồm vùng home indicator.
+- **Icon:** dùng một bộ duy nhất **Material Symbols Rounded** (có sẵn trong Flutter `Icons.*_rounded`). Không dùng emoji làm icon chức năng vì emoji hiển thị khác nhau giữa Android/iOS và không đổi màu theo theme.
 
 ---
 
@@ -73,19 +77,24 @@
 
 ```mermaid
 flowchart TB
-    SPLASH["Splash"] --> ONB["01 Onboarding / Login"]
+    SPLASH["00 Splash"] --> ONB["01 Onboarding"]
+    ONB --> LOGIN["01b Login / 01c Register<br/>bottom sheet"]
     ONB --> HOME{{"Home Shell - 4 tab"}}
+    LOGIN --> HOME
     HOME --> T1["Tab 1: Tin tức"]
     HOME --> T2["Tab 2: Highlights"]
     HOME --> T3["Tab 3: Podcast"]
     HOME --> T4["Tab 4: Trận đấu"]
     T1 --> S2["02 News Feed"] --> S3["03 Article Reader"]
+    S2 --> S2S["02s Tìm kiếm"] --> S3
     T2 --> S4["04 Video Highlights + Shorts"]
     T3 --> S5a["05a Podcast Hub"] --> S5b["05b Full Player"]
-    T4 --> S6["06 Match Center"] --> S7["07 Match Detail + Chat"]
+    T4 --> S6["06 Match Center"] --> S7["07 Match Detail<br/>Thống kê · Video · BXH · Chat"]
     HOME -. "Avatar góc phải App Bar" .-> S8["08 Profile, Bookmarks, Sensors"]
     S7 -. "Tab Video của trận" .-> S4
+    S7 -. "Khách bấm bình luận" .-> LOGIN
     S8 -. "Mở bookmark" .-> S3
+    S8 -. "Khách bấm Đăng nhập" .-> LOGIN
 ```
 
 **Vì sao 4 tab và Profile nằm ở avatar?**
@@ -195,17 +204,22 @@ flowchart LR
 ### 01 · Onboarding & Login
 **Mục tiêu:** Cá nhân hóa trong < 30 giây, không ép đăng nhập.
 **Bố cục:** (1) Logo ArenaHub + slogan "Bóng đá & Esports – Một chạm" trên nền gradient `#0F172A → #1E1B4B` · (2) Bước 1: 2 thẻ lớn chọn **Bóng đá** (emerald) / **Esports** (indigo), chọn được cả hai · (3) Bước 2: lưới logo đội (Real Madrid, Barcelona, Man City, Arsenal, T1, Gen.G, G2, Fnatic) – chạm để chọn, có viền accent · (4) Nút chính "Bắt đầu" + liên kết "Đăng nhập / Đăng ký" + "Tiếp tục với tư cách khách".
-**Form đăng nhập (bottom sheet):** Email, Mật khẩu (hiện/ẩn), nút Đăng nhập, chuyển Đăng ký.
-**Trạng thái:** đang gửi (nút loading), lỗi sai mật khẩu (text đỏ dưới ô).
+**Form đăng nhập (bottom sheet `01b`):** handle kéo · tiêu đề "Đăng nhập ArenaHub" · Email · Mật khẩu (icon hiện/ẩn) · nút chính "Đăng nhập" · liên kết "Chưa có tài khoản? Đăng ký". **`01c` Đăng ký:** Tên hiển thị, Email, Mật khẩu, Xác nhận mật khẩu, nút "Tạo tài khoản".
+**Trạng thái:** nút "Bắt đầu" *disabled* khi chưa chọn bộ môn nào · đang gửi (nút loading) · lỗi sai mật khẩu (viền + text đỏ dưới ô, `ValidationFailure`).
 **Dữ liệu:** `User.favoriteSports`, `User.favoriteTeams`.
 **Vì sao:** Chọn bộ môn trước để toàn app lọc nội dung phù hợp ngay lần đầu (*first-run value*). Màu emerald/indigo xuất hiện ngay từ đây → "dạy" người dùng hệ màu của app.
 
 ### 02 · News Feed (Tab 1)
-**Bố cục:** (1) App bar: "Tin tức" + icon tìm kiếm + avatar · (2) `Banner/Offline` (chỉ khi mất mạng) · (3) **Hero carousel** 3 tin nóng: ảnh 16:9 tràn lề, gradient đen dưới, tag category, tiêu đề 2 dòng, chấm phân trang · (4) Chip ngang: Tất cả / Bóng đá / Esports · (5) Danh sách `Tile/Article`: thumbnail 96×96 bo 12 bên trái; bên phải tag màu + tiêu đề 2 dòng + "ArenaHub Editorial · 4 phút đọc · 2 giờ trước" + icon bookmark · (6) MiniPlayer (nếu có) · (7) NavBar.
+**Bố cục:** (1) App bar: "Tin tức" + icon tìm kiếm + avatar · (2) `Banner/Offline` (chỉ khi mất mạng) · (3) **Hero carousel** 3 tin nóng: ảnh 16:9 tràn lề, gradient đen dưới, tag category, tiêu đề 2 dòng, chấm phân trang · (4) Chip ngang: Tất cả / Bóng đá / Esports · (5) Danh sách `Tile/Article`: thumbnail 84×84 bo 12 bên trái; bên phải tag màu + tiêu đề 2 dòng + "4 phút đọc · 2 giờ trước" + icon bookmark · (6) MiniPlayer (nếu có) · (7) NavBar.
 **Trạng thái:** Loading = skeleton shimmer (1 hero + 5 tile) · Rỗng = minh họa + "Chưa có tin" · Offline = banner hổ phách "Bạn đang offline – hiển thị tin đã lưu" · Lỗi = snackbar + nút thử lại.
 **Tương tác:** kéo xuống làm mới; cuộn vô hạn (tải trang sau khi còn 3 bài); chạm → 03 với Hero animation ảnh.
 **Dữ liệu:** `Article.{thumbnailUrl,title,category,sourceName,readingTimeMinutes,publishedAt}`.
 **Vì sao:** Hero carousel = điểm vào cảm xúc (ảnh lớn); list dạng tile = mật độ thông tin cao để quét nhanh. Shimmer giữ đúng hình dạng nội dung → giảm thời gian chờ *cảm nhận* so với spinner. "4 phút đọc" giúp người dùng quyết định đọc ngay hay lưu.
+
+### 02s · Tìm kiếm tin tức
+**Bố cục:** (1) Ô tìm kiếm full-width có nút back + nút xóa ✕, bàn phím mở sẵn · (2) Khi chưa gõ: **Tìm kiếm gần đây** (chip có ✕) + **Chủ đề nổi bật** (T1, Real Madrid, Worlds 2026, UCL…) · (3) Khi gõ: danh sách `Tile/Article` kết quả, từ khóa được tô đậm · (4) Không có kết quả: minh họa + "Không tìm thấy bài viết cho ‘xyz’".
+**Dữ liệu:** `GET /news?search=` (debounce 400 ms).
+**Vì sao:** Spec API đã có tham số `search` và App bar đã có icon kính lúp → bắt buộc phải có màn đích, tránh "nút chết". Gợi ý chủ đề giảm công gõ tiếng Việt có dấu trên điện thoại.
 
 ### 03 · Article Reader
 **Bố cục:** (1) App bar trong suốt: back, **chỉ báo "👁 Auto Eye-Care"** (sáng khi cảm biến hoạt động), bookmark, chia sẻ · (2) Ảnh bìa 16:9 (Hero) · (3) Tag + tiêu đề `Lora 24/700` + meta · (4) Nội dung HTML `Lora 18`, line-height 1.6, lề 20 · (5) **Thanh công cụ đọc** (nổi đáy, ẩn khi cuộn xuống): `A-` `A+`, 3 chấm màu Light/Sepia/Dark Sepia, công tắc "Tự động theo ánh sáng".
@@ -224,6 +238,7 @@ flowchart LR
 ### 05b · Full Player
 **Bố cục:** (1) Nút thu nhỏ ⌄ · (2) Ảnh bìa vuông lớn (~300 dp) có bóng màu lấy từ ảnh · (3) Tiêu đề + kênh · (4) Thanh tua + thời gian hiện tại/tổng · (5) Hàng điều khiển: ⟲15s · ⏮ · ▶/⏸ (lớn 72 dp) · ⏭ · ⟳30s · (6) Hàng phụ: **tốc độ 1.0×** (chạm → 0.5/0.75/1/1.25/1.5/2.0), **hẹn giờ 🌙** (15/30/45/60 phút/hết tập), hàng đợi.
 **Vì sao:** Nút tua 15s/30s thay vì chỉ next/prev vì nội dung podcast là lời nói (bỏ lỡ câu → tua lại ngắn). Nút Play lớn nhất ở trung tâm theo **định luật Fitts** (mục tiêu quan trọng → to và dễ chạm). "Nghe tiếp" đặt đầu trang vì hành vi phổ biến nhất là quay lại tập dở.
+**Sheet phụ của 05b:** `05b-Speed` – bottom sheet 6 lựa chọn 0.5× · 0.75× · **1.0×** · 1.25× · 1.5× · 2.0× (radio, mục đang chọn có dấu ✓) · `05b-Sleep` – 15 / 30 / 45 / 60 phút / Hết tập này / Tắt hẹn giờ; khi đã hẹn, chip "🌙 Hẹn giờ" đổi thành "🌙 còn 28:41". Thêm **drag handle** ở mép trên 05b để vuốt xuống thu nhỏ.
 
 ### Persistent MiniPlayer (dùng chung)
 Cao 64 dp, nằm ngay trên NavBar, nền `#1E293B`, bo 16, lề 8: ảnh bìa 48 · tiêu đề 1 dòng chạy chữ + kênh · nút ▶/⏸ · ✕ · **thanh tiến trình 2 dp emerald ở cạnh dưới**. Chạm → 05b (animation trượt lên). **Vì sao:** thumb zone, thấy ở mọi tab, không che nội dung (danh sách tự đệm 64 dp).
@@ -236,7 +251,7 @@ Cao 64 dp, nằm ngay trên NavBar, nền `#1E293B`, bo 16, lề 8: ảnh bìa 4
 **Vì sao:** Tỷ số là thông tin quan trọng nhất (P2) → lớn nhất, ở giữa. Nhóm theo giải giống thói quen fan. Màu viền phân biệt Football/Esports ngay trong cùng danh sách.
 
 ### 07 · Match Detail & Realtime Chat
-**Bố cục:** (1) **Header scoreboard** gradient (emerald cho bóng đá / indigo cho esports): giải, logo lớn 2 đội, tỷ số 40/800, phút + badge LIVE, "👁 1.2K đang xem" · (2) TabBar: **Thống kê | Video | Chat** · (3a) Thống kê: thanh so sánh đôi (Kiểm soát bóng 56%–44%, Sút trúng đích 7–4…); Esports: Kills, Gold, Towers, Dragons · (3b) Video: `Card/Video` của trận · (3c) Chat: danh sách bong bóng (avatar chữ cái, tên, giờ, nội dung; tin của mình căn phải màu emerald tối), ô nhập + nút gửi đáy; chưa đăng nhập → ô nhập thay bằng nút "Đăng nhập để bình luận".
+**Bố cục:** (1) **Header scoreboard** gradient (màu bóng đá / màu esports): giải, logo lớn 2 đội, tỷ số 40/800, phút + badge LIVE, "1.2K đang xem" · (2) TabBar: **Thống kê | Video | BXH | Chat** · (3a) Thống kê: thanh so sánh đôi (Kiểm soát bóng 56%–44%, Sút trúng đích 7–4, Phạt góc 5–3); Esports: Kills, Gold, Towers, Dragons · (3b) Video: `Card/Video` của trận · (3c) **BXH**: bảng xếp hạng giải (#, Đội, Tr, HS, Đ; Esports: W–L), 2 đội của trận được tô nền nhạt · (3d) Chat: danh sách bong bóng (avatar chữ cái, tên, giờ, nội dung; tin của mình căn phải), tin hệ thống (⚽ BÀN THẮNG) ở giữa, ô nhập + nút gửi đáy; chưa đăng nhập → ô nhập thay bằng nút "Đăng nhập để bình luận"; chưa có tin → empty state "Hãy là người đầu tiên bình luận".
 **Header thu gọn** khi cuộn (SliverAppBar) chỉ còn "RMA 2–1 MIL 78'".
 **Vì sao:** Header luôn hiện tỷ số kể cả khi đang chat → không cần chuyển tab để biết diễn biến. Chat đặt tab riêng tránh nhiễu cho người chỉ xem thống kê.
 
@@ -245,8 +260,21 @@ Cao 64 dp, nằm ngay trên NavBar, nền `#1E293B`, bo 16, lề 8: ảnh bìa 4
 - 💡 *Tự động chế độ đọc theo ánh sáng* – "Chuyển nền dịu mắt khi phòng tối (< 30 lux)" (trạng thái *unavailable* + chú thích trên thiết bị không có cảm biến)
 - 📳 *Lắc để làm mới* – "Lắc máy để cập nhật tỷ số / mở video ngẫu nhiên"
 - 🔄 *Tự động xoay toàn màn hình* – "Xoay ngang để xem video toàn màn hình"
-(4) **Giao diện:** Tối / Sáng / Theo hệ thống · (5) Đăng xuất.
+(4) **Giao diện:** Tối / Sáng / Theo hệ thống · (5) Đăng xuất (hỏi xác nhận bằng dialog).
+**Biến thể Khách (`08-Guest`):** thẻ hồ sơ thay bằng "Bạn đang dùng với tư cách khách" + nút "Đăng nhập / Đăng ký"; vẫn có Bài đã lưu (lưu Hive cục bộ), Cảm biến, Giao diện; ẩn nút Đăng xuất.
 **Vì sao:** Gom cảm biến vào một nơi + mô tả rõ = quyền kiểm soát cho người dùng (P5), đồng thời là "trang trình diễn" các tính năng kỹ thuật khi thuyết trình.
+
+### Trạng thái hệ thống dùng chung (State frames)
+> Ánh xạ 1-1 với mục 12 *Failure → UI State* của tài liệu kiến trúc.
+
+| Trạng thái | Hình thức | Vẽ mẫu trên màn |
+| :--- | :--- | :--- |
+| Loading | Skeleton shimmer đúng hình card | 02, 04, 06 |
+| Offline | Banner hổ phách dưới App bar + "Cập nhật lần cuối HH:mm" | 02, 06 |
+| Lỗi server | Snackbar đáy "Không thể làm mới" + nút Thử lại | 02 |
+| Rỗng | Minh họa + 1 câu + nút hành động | 02s (không kết quả), 07 Chat, 08 (chưa lưu bài) |
+| Form lỗi | Viền đỏ + text lỗi dưới ô | 01b |
+| Toast cảm biến | Viên thuốc nổi, tự ẩn sau 2.5 s | 03 (Eye-Care), 06 (Đã cập nhật lúc…) |
 
 ---
 
@@ -260,23 +288,30 @@ Cao 64 dp, nằm ngay trên NavBar, nền `#1E293B`, bo 16, lề 8: ảnh bìa 4
 5. `🗺 User Flows` – ảnh các sơ đồ flow (xuất từ mermaid.live).
 
 ### 7.2. Bảng nối Prototype
+> Danh sách **đầy đủ từng frame + từng dây nối** (≈ 45 kết nối) nằm trong [`05_bo_sung_figma.md`](05_bo_sung_figma.md) – mục 4 & 5. Bảng dưới đây là các kết nối xương sống.
+
 | Từ (frame · phần tử) | Trigger | Hành động | Đến | Animation |
 | :--- | :--- | :--- | :--- | :--- |
-| 01 · nút "Bắt đầu" | On tap | Navigate | 02 | Dissolve 300 ms |
-| NavBar · từng tab | On tap | Navigate | 02 / 04 / 05a / 06 | Instant (giống app thật) |
-| 02 · Tile/Article | On tap | Navigate | 03 | **Smart animate** (ảnh phóng to = Hero) |
-| 03 · nút "Dark Sepia" | On tap | Change to variant | 03-DarkSepia | Dissolve |
-| 03 · khung giả lập | After delay 2000 ms | Navigate | 03-DarkSepia + Toast | Dissolve (mô phỏng cảm biến) |
-| 04 · Card/Video | On tap | Navigate | 04-Playing | Smart animate |
-| 04-Playing · nút thu nhỏ | On tap | Navigate | 04 + mini-video | Smart animate |
-| 04-Playing · frame | (thuyết minh) | Navigate | 04-Landscape | Mô phỏng xoay ngang |
-| 05a · nút Play | On tap | Navigate | 05a + MiniPlayer | Move in from bottom |
+| 00 · frame | After delay 1500 ms | Navigate | 01 | Dissolve 300 ms |
+| 01 · nút "Bắt đầu" / "Khách" | On tap | Navigate | 02 | Dissolve 300 ms |
+| 01 · "Đăng nhập" | On tap | Open overlay | 01b | Move in from bottom |
+| NavBar · từng tab | On tap | Navigate | 02 / 04a / 05a / 06 | Instant (giống app thật) |
+| 02 · icon tìm kiếm | On tap | Navigate | 02s | Dissolve |
+| 02 · Tile/Article | On tap | Navigate | 03a | **Smart animate** (ảnh phóng to = Hero) |
+| 03a · khung giả lập | After delay 2000 ms | Navigate | 03b Dark Sepia + Toast | Dissolve (mô phỏng cảm biến) |
+| 03 · 3 chấm màu | On tap | Navigate | 03a / 03c / 03b | Dissolve |
+| 04a · Card/Video | On tap | Navigate | 04b-Playing | Smart animate |
+| 04b · nút xoay / fullscreen | On tap | Navigate | 04d-Landscape | Dissolve (mô phỏng xoay) |
+| 04b · nút thu nhỏ | On tap | Navigate | 04e (02 + mini-video) | Smart animate |
+| 04a · toggle "Shorts" | On tap | Navigate | 04c-Shorts | Instant |
+| 05a · nút Play | On tap | Navigate | 05a-Playing (có MiniPlayer) | Instant |
 | MiniPlayer | On tap | Open overlay | 05b | Move in from bottom 300 ms |
 | 05b · ⌄ | On tap | Close overlay | — | Move out |
-| 05b · "1.0×" | On tap | Open overlay | Sheet tốc độ | Move in |
-| 06 · Card/Match | On tap | Navigate | 07 | Smart animate (logo, tỷ số) |
-| 06 · gợi ý lắc | On tap (mô phỏng) | Navigate | 06-Refreshing | Dissolve |
-| 07 · TabBar | On tap | Change to | 07-Stats / 07-Video / 07-Chat | Instant |
+| 05b · "1.0×" / "Hẹn giờ" | On tap | Open overlay | 05b-Speed / 05b-Sleep | Move in from bottom |
+| 06 · Card/Match | On tap | Navigate | 07a | Smart animate (logo, tỷ số) |
+| 06 · gợi ý lắc | On tap (mô phỏng) | Navigate | 06b-Refreshed | Dissolve |
+| 07 · TabBar | On tap | Navigate | 07a Stats / 07b Video / 07c BXH / 07d Chat | Instant |
+| 07e · "Đăng nhập để bình luận" | On tap | Open overlay | 01b | Move in from bottom |
 | Avatar App Bar | On tap | Navigate | 08 | Push left |
 | 08 · Toggle | On tap | Change to variant | on/off | Smart animate |
 
