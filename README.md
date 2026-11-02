@@ -1,22 +1,37 @@
-# ArenaHub – Sports & Esports Entertainment Super-App
+# ArenaHub – Ứng dụng Tin tức, Lịch đấu, Tỷ số & Live Match Thể thao / Esports
 
-**ArenaHub** là siêu ứng dụng giải trí Thể thao (Bóng đá châu Âu) và Esports (League of Legends) tích hợp 4 trải nghiệm cốt lõi:
-1. **News & Reader Mode:** Tin tức thể thao/Esports, chế độ đọc dịu mắt tự động điều chỉnh theo cảm biến ánh sáng, đọc ngoại tuyến (Offline Bookmarks).
-2. **Video Highlights & Shorts:** Video bàn thắng & highlight LoL, cửa sổ nổi mini-video toàn cục, tự động xoay ngang toàn màn hình.
-3. **Tactical Podcasts & Audio Briefing:** Podcast chiến thuật, mini-player toàn cục, phát nhạc chạy nền khi tắt màn hình, tự động lưu tiến trình nghe.
-4. **Live Match Center:** Lịch thi đấu, bảng xếp hạng, tỷ số trực tiếp thời gian thực (Socket.io), lắc máy làm mới dữ liệu và phòng chat theo trận đấu.
+> **Slogan:** *"Nhịp đập Thể thao & Esports – Tin nóng, Tỷ số trực tiếp & Thảo luận trong một chạm"*
+
+**ArenaHub** là ứng dụng di động tổng hợp tin tức, lịch thi đấu, kết quả tỷ số và tường thuật trận đấu trực tiếp dành cho người hâm mộ **Bóng đá châu Âu** và **Thể thao điện tử (League of Legends Esports)**.
 
 ---
 
-## 📚 Danh mục Tài liệu Dự án
+## 🚀 Các Chức năng Chính của Ứng dụng
 
-### Tài liệu Đặc tả Chính
-- [Tổng quan dự án & Đặc tả kỹ thuật](t%E1%BB%95ng%20quan%20d%E1%BB%B1%20%C3%A1n%20v%C3%A0%20%C4%91%E1%BA%B7c%20t%E1%BA%A3%20k%C4%A9%20thu%E1%BA%ADt.md)
-- [Tài liệu nguồn tham khảo](t%C3%A0i%20li%E1%BB%87u%20ngu%E1%BB%93n%20tham%20kh%E1%BA%A3o.md)
-- [Lộ trình triển khai](l%E1%BB%99%20tr%C3%ACnh%20tri%E1%BB%83n%20khai.md)
+1. **Đọc Tin tức Thể thao & Esports (News & Reader View):**
+   - Bảng tin tiêu điểm (Hero Carousel), lọc bài viết theo chuyên mục (*Tất cả / Bóng đá / Esports*) và tìm kiếm bài báo theo từ khóa.
+   - Chế độ đọc bài báo **Reader View** tối giản, hỗ trợ tùy chỉnh cỡ chữ (`A-`/`A+`), chuyển đổi màu nền đọc (*Sáng / Sepia / Tối*) và lưu bài viết yêu thích (**Bookmarks**).
+2. **Bình luận trong Bài báo (Article Comments):**
+   - Xem danh sách bình luận thảo luận của độc giả ngay bên dưới nội dung mỗi bài viết.
+   - Gửi bình luận mới dưới bài báo (yêu cầu đăng nhập JWT; hỗ trợ chế độ Khách *Guest Mode* đọc toàn bộ tin tức và bình luận).
+3. **Lịch thi đấu & Kết quả Tỷ số (Match Schedule & Score Results):**
+   - Tra cứu lịch thi đấu và kết quả theo ngày (*Hôm qua / Hôm nay / Ngày mai*), lọc theo bộ môn (*Bóng đá / Esports*) và giải đấu.
+   - Phân tách rõ 3 trạng thái: **Lịch sắp đá (`UPCOMING`)**, **Kết quả tỷ số (`FINISHED`)** và **Đang diễn ra (`LIVE`)**.
+4. **Live Match Giả lập Trận đấu Trực tiếp (Realtime Live Match Simulator):**
+   - Tích hợp bộ giả lập **Live Match Simulator** trên Backend Node.js kết hợp **Socket.io** tự động đẩy diễn biến trận đấu theo thời gian thực: nhảy phút thi đấu, cập nhật tỷ số mới, thanh thống kê trận đấu (*Match Stats*) và dòng sự kiện trực tiếp (*Timeline Events: Bàn thắng, Thẻ phạt, Thay người, Hạ gục Baron/Rồng*).
 
-### Hồ sơ Thiết kế Giai đoạn 1 (`docs/`)
-- [01. Phân tích Repo mẫu](docs/01_phan_tich_repo_mau.md): Báo cáo audit mã nguồn thực tế từ 8 repository mã nguồn mở.
-- [02. Thiết kế Kiến trúc Hệ thống](docs/02_thiet_ke_kien_truc_he_thong.md): 10 sơ đồ Mermaid, phân tích "tại sao", bảng quyết định kiến trúc (ADR) và câu hỏi phản biện bảo vệ.
-- [03. Thiết kế UI/UX & Luồng người dùng](docs/03_thiet_ke_ui_ux.md): Design tokens (Dark/Light WCAG AA), 5 user flows, thư viện components, đặc tả 8 màn hình và bảng nối Prototype.
-- [04. Prompt thiết kế UI bằng AI cho Figma](docs/04_prompt_thiet_ke_ui_ai.md): Bộ prompt chi tiết cho Google Stitch & Google AI Studio kèm quy trình chuyển sang Figma.
+---
+
+## 🛠️ Công nghệ Sử dụng (Tech Stack)
+
+- **Mobile App (Flutter):** Modular Clean Architecture (`presentation`, `domain`, `data`), `provider` (`ChangeNotifier`), `get_it`, `go_router` (`StatefulShellRoute.indexedStack` 3 Tabs), `dio`, `socket_io_client`, `hive` (Local Cache & Bookmarks), `dartz`.
+- **Backend Server (Node.js):** Express.js, MongoDB & Mongoose (`User`, `Article`, `ArticleComment`, `Match`), `Socket.io` (Room `match:<id>` & `LiveMatchSimulator`), xác thực JWT & `bcryptjs`.
+
+---
+
+## 📚 Danh mục Tài liệu Dự án (`New docs/`)
+
+- [1. Tài liệu GitHub Wiki (Assignment 1)](New%20docs/Wiki_BTL1_Project_Documentation.md): Tổng quan dự án (Project Overview), Nghiên cứu thị trường 5 đối thủ (Market Research), Khung Business Model Canvas, Danh sách tính năng MVP & Ma trận Impact-Effort, và 3 Sơ đồ User Flow chi tiết.
+- [2. Phân tích Repository Mẫu](New%20docs/Ph%C3%A2n%20t%C3%ADch%20Repo%20M%E1%BA%ABu.md): Báo cáo đối chiếu mã nguồn từ 4 repository tham khảo cho Clean Architecture, Lịch & Tỷ số, Lưu đệm Hive và Giao diện đọc báo.
+- [3. Thiết kế Kiến trúc Hệ thống ArenaHub](New%20docs/Thi%E1%BA%BFt%20k%E1%BA%BF%20Ki%E1%BA%BFn%20tr%C3%BAc%20H%E1%BB%87%20th%E1%BB%91ng%20ArenaHub.md): Sơ đồ kiến trúc tổng thể, Backend & Live Match Simulator, Flutter Clean Architecture 3 Tab, Sequence Diagrams, ER Diagram, Chiến lược xử lý lỗi/bảo mật/kiểm thử, Bảng quyết định kiến trúc (ADR) và Câu hỏi bảo vệ.
+- [4. Thiết kế UI/UX và Luồng Người dùng](New%20docs/Thi%E1%BA%BFt%20k%E1%BA%BF%20UIUX%20v%C3%A0%20Lu%E1%BB%93ng%20Ng%C6%B0%E1%BB%9Di%20d%C3%B9ng.md): Hệ thống Design Tokens, Kiến trúc thông tin 3 Tab, Đặc tả chi tiết 6 màn hình Figma, Thư viện Component và Bảng nối Prototype.
