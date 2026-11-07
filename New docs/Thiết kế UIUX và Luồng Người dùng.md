@@ -1,6 +1,6 @@
 # BƯỚC 1.3 – THIẾT KẾ UI/UX & LUỒNG NGƯỜI DÙNG ARENAHUB
 
-> Tài liệu đặc tả giao diện người dùng (UI/UX) đã được chuẩn hóa 100% theo phạm vi chức năng chính thức nhóm đã chốt: **Đọc tin tức (News & Reader View), Bình luận trong bài báo (Article Comments), Lịch & Kết quả tỷ số (Match Schedule & Score Results), và Live Match giả lập trận đấu (Realtime Live Match Simulator)**.
+> Tài liệu đặc tả giao diện người dùng (UI/UX) đã được chuẩn hóa 100% theo phạm vi chức năng chính thức nhóm đã chốt: **Đọc tin tức (News & Reader View), Bình luận trong bài báo (Article Comments), Xem Video Highlight (Video Highlights & Player), Lịch & Kết quả tỷ số (Match Schedule & Score Results), và Live Match giả lập trận đấu (Realtime Live Match Simulator)**.
 
 ---
 
@@ -8,10 +8,10 @@
 
 | # | Nguyên tắc | Ý nghĩa | Thể hiện cụ thể trên ArenaHub |
 | :-: | :--- | :--- | :--- |
-| **P1** | **Content-First, Dark-First** | Nội dung bài viết và diễn biến trận đấu là trung tâm | Nền tối xanh than `#0F172A`, thẻ `#1E293B` dịu mắt, ảnh bìa sắc nét |
+| **P1** | **Content-First, Dark-First** | Nội dung bài viết, video highlight và diễn biến trận đấu là trung tâm | Nền tối xanh than `#0F172A`, thẻ `#1E293B` dịu mắt, ảnh bìa 16:9 sắc nét |
 | **P2** | **Glanceable** (Nhìn lướt hiểu ngay) | Nắm bắt lịch đấu, kết quả tỷ số và trạng thái trận đấu trong $< 2\text{ giây}$ | Tỷ số dùng chữ số đồng độ rộng (*tabular figures*) cỡ lớn `36px`, chấm `LIVE` màu xanh ngọc lục bảo nổi bật |
 | **P3** | **Đọc Tập trung & Thảo luận Liền mạch** | Tối ưu trải nghiệm đọc bài báo và bình luận ngay bên dưới | Font chữ có chân (*Lora*) trong Reader View, tùy chỉnh cỡ chữ/màu nền đọc và khu vực bình luận đặt ngay cuối bài viết |
-| **P4** | **Trạng thái Minh bạch** | Người dùng luôn biết trạng thái tải dữ liệu và sự kiện trận đấu | Khung xương tải `Shimmer`, hiệu ứng nháy sáng tỷ số khi có bàn thắng mới từ Live Match Simulator |
+| **P4** | **Giải trí & Tường thuật Sống động** | Xem video highlight mượt mà và nhận biết ngay sự kiện trận đấu mới | Trình phát video nhúng hỗ trợ phóng to ngang (*Fullscreen*), khung xương tải `Shimmer`, hiệu ứng nháy sáng tỷ số khi có bàn thắng từ Live Match Simulator |
 
 ---
 
@@ -20,7 +20,7 @@
 ### 2.1. Bảng màu – Dark Theme (Mặc định) & Light Theme
 * **Dark Theme:**
   * `bg/base`: `#0F172A` (Nền chính của ứng dụng)
-  * `bg/surface`: `#1E293B` (Nền thẻ bài báo, thẻ trận đấu, thanh điều hướng)
+  * `bg/surface`: `#1E293B` (Nền thẻ bài báo, thẻ video highlight, thẻ trận đấu, thanh điều hướng)
   * `bg/elevated`: `#334155` (Nền ô nhập bình luận, chip lọc chưa chọn)
   * `text/primary`: `#F8FAFC` (Tiêu đề, tỷ số, nội dung chính)
   * `text/secondary`: `#94A3B8` (Nguồn báo, thời gian, thông tin phụ)
@@ -40,38 +40,43 @@
 
 ---
 
-## 3. Kiến trúc Thông tin (Information Architecture)
+## 3. Kiến trúc Thông tin (Information Architecture – 4 Tabs)
 
 ```mermaid
 flowchart TB
     SPLASH["00 Splash Screen"] --> ONB["01 Onboarding<br/>Chọn Bóng đá / Esports & Đội yêu thích"]
     ONB --> AUTH["01b Đăng nhập / 01c Đăng ký<br/>(Bottom Sheet)"]
-    ONB --> SHELL{{"Main Shell (3 Tabs)"}}
+    ONB --> SHELL{{"Main Shell (4 Tabs)"}}
     AUTH --> SHELL
 
     SHELL --> TAB1["Tab 1: Tin tức (News)"]
-    SHELL --> TAB2["Tab 2: Trận đấu (Matches)"]
-    SHELL --> TAB3["Tab 3: Cá nhân (Profile)"]
+    SHELL --> TAB2["Tab 2: Highlights (Video)"]
+    SHELL --> TAB3["Tab 3: Trận đấu (Matches)"]
+    SHELL --> TAB4["Tab 4: Cá nhân (Profile)"]
 
     TAB1 --> S02["02 News Feed<br/>Hero Banner + Lọc chuyên mục + Danh sách tin"]
     S02 --> S02S["02s Tìm kiếm bài báo"]
     S02 --> S03["03 Article Reader & Comments<br/>Đọc bài báo + Bình luận trong bài viết"]
     S02S --> S03
 
-    TAB2 --> S04["04 Match Center<br/>Lịch thi đấu theo ngày + Kết quả tỷ số"]
-    S04 --> S05["05 Live Match Detail (Simulator)<br/>Tab Diễn biến trực tiếp · Tab Thống kê"]
+    TAB2 --> S04["04 Video Highlights Feed<br/>Lọc Bóng đá / Esports + Danh sách Thẻ Video"]
+    S04 --> S04P["04p Video Highlight Player<br/>Trình phát nhúng + Fullscreen + Video liên quan"]
 
-    TAB3 --> S06["06 Profile & Bookmarks<br/>Thông tin tài khoản + Bài báo đã lưu"]
-    S06 -. "Mở bài đã lưu" .-> S03
+    TAB3 --> S05["05 Match Center<br/>Lịch thi đấu theo ngày + Kết quả tỷ số"]
+    S05 --> S06["06 Live Match Detail (Simulator)<br/>Tab Diễn biến trực tiếp · Tab Thống kê"]
+    S06 -. "Bấm Xem Highlight trận đấu" .-> S04P
+
+    TAB4 --> S07["07 Profile & Bookmarks<br/>Thông tin tài khoản + Bài báo đã lưu"]
+    S07 -. "Mở bài đã lưu" .-> S03
     S03 -. "Khách bấm gửi bình luận" .-> AUTH
 ```
 
 ---
 
-## 4. Đặc tả Chi tiết 6 Màn hình Chính trên Figma
+## 4. Đặc tả Chi tiết 7 Nhóm Màn hình Chính trên Figma
 
 ### Màn hình 01: Onboarding & Xác thực (`01_Onboarding`, `01b_Login`, `01c_Register`)
-* **Mục tiêu:** Cá nhân hóa bảng tin và lịch đấu trong $< 30\text{ giây}$, cho phép dùng ngay với tư cách Khách (Guest Mode).
+* **Mục tiêu:** Cá nhân hóa bảng tin, video highlight và lịch đấu trong $< 30\text{ giây}$, cho phép dùng ngay với tư cách Khách (Guest Mode).
 * **Bố cục:**
   1. Logo **ArenaHub** và khẩu hiệu ứng dụng.
   2. Hai thẻ lớn chọn bộ môn quan tâm: **Bóng đá** (viền xanh `#10B981`) và **Esports - LoL** (viền tím `#6366F1`).
@@ -102,7 +107,20 @@ flowchart TB
 
 ---
 
-### Màn hình 04: Trung tâm Lịch thi đấu & Kết quả Tỷ số (`04_Match_Center`) – Tab 2
+### Màn hình 04: Kho Video Highlight & Trình phát (`04_Video_Highlights_Feed` & `04p_Video_Highlight_Player`) – Tab 2
+* **Bố cục Màn hình Danh sách Video (`04_Video_Highlights_Feed`):**
+  1. **App Bar & Thanh lọc chuyên mục:** Tiêu đề "Video Highlights" kèm thanh chip lọc *Tất cả | Bóng đá | Esports*.
+  2. **Danh sách Thẻ Video (`VideoHighlightCard`):**
+     - Ảnh bìa tỷ lệ `16:9` bo góc `16px`, chính giữa có nút Play tròn bán trong suốt, góc phải dưới có nhãn thời lượng (ví dụ `10:20`), góc trái trên có badge giải đấu (*Champions League* / *LCK*).
+     - Bên dưới ảnh là tiêu đề trận đấu (ví dụ: *"Highlights: Real Madrid 2-1 AC Milan | Đêm rực lửa tại Bernabeu"* hoặc *"Highlights: T1 vs Gen.G – Ván 5 Chung kết"*), tên giải đấu và thời gian đăng.
+* **Bố cục Màn hình Phát Video (`04p_Video_Highlight_Player`):**
+  1. **Khung Trình phát Video (`youtube_player_flutter`):** Cố định ở phần trên cùng tỷ lệ `16:9`, tích hợp thanh tiến trình, nút Play/Pause, tua nhanh $10\text{ giây}$ và nút **Phóng to Toàn màn hình ngang (*Fullscreen Landscape*)**.
+  2. **Thông tin Video đang phát:** Tiêu đề lớn, nhãn giải đấu, thời gian phát hành và nút mở nhanh sang màn hình thông số trận đấu tương ứng (nếu có `matchId`).
+  3. **Danh sách "Video Highlight Liên quan" bên dưới:** Các thẻ video thu gọn; khi chạm vào sẽ gọi `loadVideoById()` phát ngay video mới trên trình phát hiện tại.
+
+---
+
+### Màn hình 05: Trung tâm Lịch thi đấu & Kết quả Tỷ số (`05_Match_Center`) – Tab 3
 * **Bố cục từ trên xuống:**
   1. **App Bar & Thanh chọn ngày:** Tiêu đề "Lịch & Tỷ số" kèm thanh chọn nhanh ngày thi đấu (*Hôm qua | **Hôm nay** | Ngày mai*).
   2. **Thanh phân đoạn trạng thái:** **Đang diễn ra (`LIVE`)** | **Lịch sắp đá (`UPCOMING`)** | **Kết quả (`FINISHED`)**.
@@ -110,13 +128,13 @@ flowchart TB
   4. **Danh sách Thẻ trận đấu (`MatchCard`) nhóm theo giải:**
      - **Trạng thái `LIVE` (Đang diễn ra):** Góc phải trên có huy hiệu `● LIVE 78'` (hoặc `LIVE - Ván 3` với Esports) nhấp nháy màu xanh `#10B981`; ở giữa là logo hai đội và tỷ số lớn `2 - 1`.
      - **Trạng thái `UPCOMING` (Lịch thi đấu):** Hiển thị giờ bắt đầu trận đấu (ví dụ: `21:00`).
-     - **Trạng thái `FINISHED` (Kết quả tỷ số):** Hiển thị chữ `FT`, tỷ số chung cuộc và làm đậm tên đội chiến thắng.
+     - **Trạng thái `FINISHED` (Kết quả tỷ số):** Hiển thị chữ `FT`, tỷ số chung cuộc, làm đậm tên đội chiến thắng và biểu tượng `🎬 Highlight` nếu trận đấu đã có video highlight.
 
 ---
 
-### Màn hình 05: Chi tiết Trận đấu & Live Match Giả lập (`05_Live_Match_Detail`)
+### Màn hình 06: Chi tiết Trận đấu & Live Match Giả lập (`06_Live_Match_Detail`)
 * **Bố cục Header Tỷ số Trực tiếp:**
-  - Hiển thị tên giải đấu, logo lớn của hai đội, bảng tỷ số trung tâm (`40px`, tự động nháy sáng màu xanh ngọc lục bảo trong $600\text{ ms}$ mỗi khi có bàn thắng mới từ Simulator), phút thi đấu hiện tại và nút nhỏ **"⚡ Kích hoạt sự kiện mẫu"** (dành riêng cho lúc Demo thuyết trình để tạo ngay bàn thắng/sự kiện mới).
+  - Hiển thị tên giải đấu, logo lớn của hai đội, bảng tỷ số trung tâm (`40px`, tự động nháy sáng màu xanh ngọc lục bảo trong $600\text{ ms}$ mỗi khi có bàn thắng mới từ Simulator), phút thi đấu hiện tại, nút **"🎬 Xem Video Highlight"** (nếu trận đấu có gắn `highlightVideoId`) và nút nhỏ **"⚡ Kích hoạt sự kiện mẫu"** (dành riêng cho lúc Demo thuyết trình để tạo ngay bàn thắng/sự kiện mới).
 * **Thanh 2 Tab Chi tiết bên dưới:**
   1. **Tab 1 – Diễn biến trực tiếp (`Timeline Events`):** Danh sách sự kiện theo thời gian thực do `Live Match Simulator` đẩy về từ phút mới nhất xuống:
      - Ví dụ Bóng đá: `78' ⚽ BÀN THẮNG! Vinicius Jr. nâng tỷ số lên 2-1`, `64' 🟨 Thẻ vàng cho Camavinga`, `46' 🔄 Thay người`.
@@ -125,7 +143,7 @@ flowchart TB
 
 ---
 
-### Màn hình 06: Hồ sơ & Bài báo Đã lưu (`06_Profile_And_Bookmarks`) – Tab 3
+### Màn hình 07: Hồ sơ & Bài báo Đã lưu (`07_Profile_And_Bookmarks`) – Tab 4
 * **Bố cục:**
   1. **Thẻ thông tin tài khoản:** Hiển thị Avatar, Tên, Email và các đội bóng/Esports yêu thích (nếu là Khách thì hiển thị nút *"Đăng nhập / Tạo tài khoản"*).
   2. **Mục Bài báo đã lưu (`Saved Bookmarks`):** Danh sách các bài viết người dùng đã bấm lưu để đọc lại, hỗ trợ vuốt sang trái để xóa khỏi danh sách.
@@ -139,13 +157,14 @@ flowchart TB
 
 | Tên Component Figma | Các biến thể (Variants) | Màn hình sử dụng | Widget Flutter tương ứng |
 | :--- | :--- | :--- | :--- |
-| `NavBar/Bottom3Tab` | `active = news \| matches \| profile` | Màn 02, 04, 06 | `NavigationBar` (trong `MainScaffold`) |
-| `Chip/Category` | `selected \| unselected` $\times$ `All \| Football \| Esports` | Màn 02, 04 | `CategoryFilterChips` |
+| `NavBar/Bottom4Tab` | `active = news \| highlights \| matches \| profile` | Màn 02, 04, 05, 07 | `NavigationBar` (trong `MainScaffold`) |
+| `Chip/Category` | `selected \| unselected` $\times$ `All \| Football \| Esports` | Màn 02, 04, 05 | `CategoryFilterChips` |
 | `Card/HeroNews` | `default` | Màn 02 | `HeroNewsCarousel` |
-| `Tile/Article` | `default \| bookmarked` | Màn 02, 02s, 06 | `ArticleListTile` |
+| `Tile/Article` | `default \| bookmarked` | Màn 02, 02s, 07 | `ArticleListTile` |
 | `Tile/ArticleComment` | `default` | Màn 03 | `ArticleCommentTile` |
-| `Card/Match` | `LIVE \| UPCOMING \| FINISHED` $\times$ `Football \| Esports` | Màn 04 | `MatchScoreCard` |
-| `Item/TimelineEvent` | `goal \| yellow_card \| red_card \| esports_obj` | Màn 05 | `MatchTimelineEventTile` |
+| `Card/VideoHighlight` | `Football \| Esports` | Màn 04, 04p | `VideoHighlightCard` |
+| `Card/Match` | `LIVE \| UPCOMING \| FINISHED` $\times$ `Football \| Esports` | Màn 05 | `MatchScoreCard` |
+| `Item/TimelineEvent` | `goal \| yellow_card \| red_card \| esports_obj` | Màn 06 | `MatchTimelineEventTile` |
 
 ### 5.2. Bảng Nối Prototype Cốt lõi trên Figma
 
@@ -154,27 +173,29 @@ flowchart TB
 | 1 | `00_Splash` (Toàn frame) | After delay `1500 ms` | Navigate to | `01_Onboarding` | Dissolve (`300 ms`) |
 | 2 | `01_Onboarding` · Nút *"Bắt đầu khám phá"* | On tap | Navigate to | `02_News_Feed` | Dissolve (`300 ms`) |
 | 3 | `01_Onboarding` · Nút *"Đăng nhập"* | On tap | Open overlay | `01b_Login_Sheet` | Move in from bottom (`300 ms`) |
-| 4 | `NavBar/Bottom3Tab` · Từng tab | On tap | Navigate to | `02_News` / `04_Matches` / `06_Profile` | Instant (mô phỏng `IndexedStack`) |
+| 4 | `NavBar/Bottom4Tab` · Từng tab | On tap | Navigate to | `02_News` / `04_Highlights` / `05_Matches` / `07_Profile` | Instant (mô phỏng `IndexedStack`) |
 | 5 | `02_News_Feed` · Icon Tìm kiếm | On tap | Navigate to | `02s_Search` | Dissolve (`200 ms`) |
 | 6 | `02_News_Feed` · `Tile/Article` | On tap | Navigate to | `03_Article_Reader_Comments` | **Smart Animate** (`300 ms` - Hero ảnh) |
 | 7 | `03_Article_Reader` · Ô bình luận (Khách) | On tap | Open overlay | `01b_Login_Sheet` | Move in from bottom (`300 ms`) |
-| 8 | `04_Match_Center` · Phân đoạn *LIVE / Sắp đá / Kết quả* | On tap | Change state | Hiển thị danh sách tương ứng | Instant |
-| 9 | `04_Match_Center` · `Card/Match` (LIVE) | On tap | Navigate to | `05a_Live_Match_Timeline` | **Smart Animate** (`300 ms`) |
-| 10 | `05_Live_Match` · Nút *"⚡ Kích hoạt sự kiện"* | On tap | Navigate to | `05a_Live_Match_Goal_Updated` | Smart Animate (Nháy tỷ số mới) |
-| 11 | `05_Live_Match` · Thanh 2 Tab (*Diễn biến / Thống kê*) | On tap | Navigate to | `05a_Timeline` / `05b_Stats` | Instant |
+| 8 | `04_Video_Highlights` · `Card/VideoHighlight` | On tap | Navigate to | `04p_Video_Highlight_Player` | **Smart Animate** (`300 ms`) |
+| 9 | `05_Match_Center` · Phân đoạn *LIVE / Sắp đá / Kết quả* | On tap | Change state | Hiển thị danh sách tương ứng | Instant |
+| 10 | `05_Match_Center` · `Card/Match` (LIVE) | On tap | Navigate to | `06a_Live_Match_Timeline` | **Smart Animate** (`300 ms`) |
+| 11 | `06_Live_Match` · Nút *"🎬 Xem Highlight"* | On tap | Navigate to | `04p_Video_Highlight_Player` | Smart Animate (`300 ms`) |
+| 12 | `06_Live_Match` · Nút *"⚡ Kích hoạt sự kiện"* | On tap | Navigate to | `06a_Live_Match_Goal_Updated` | Smart Animate (Nháy tỷ số mới) |
+| 13 | `06_Live_Match` · Thanh 2 Tab (*Diễn biến / Thống kê*) | On tap | Navigate to | `06a_Timeline` / `06b_Stats` | Instant |
 
 ---
 
 ## 6. Câu hỏi & Giải trình Thiết kế UI/UX khi Bảo vệ
 
-**Câu 1: Tại sao nhóm thiết kế thanh điều hướng đáy gồm 3 Tab (*Tin tức – Trận đấu – Cá nhân*)?**
-> **Trả lời:** Với phạm vi tập trung sâu vào **Đọc báo, Bình luận bài viết, Lịch/Kết quả tỷ số và Live Match**, 3 Tab tương ứng chính xác với 3 nhóm nhu cầu chính của người dùng. Bố cục 3 Tab giúp mỗi vùng chạm rộng rãi, dễ thao tác bằng một tay và không có bất kỳ tab thừa nào.
+**Câu 1: Tại sao nhóm thiết kế thanh điều hướng đáy gồm 4 Tab (*Tin tức – Highlights – Trận đấu – Cá nhân*)?**
+> **Trả lời:** Với việc bổ sung chức năng **Xem Video Highlight**, 4 Tab tương ứng chính xác với 4 luồng nhu cầu lớn nhất của người hâm mộ thể thao/Esports: đọc bài phân tích (*Tin tức*), xem lại video bàn thắng/highlight ván đấu (*Highlights*), theo dõi lịch đấu – tỷ số – tường thuật trực tiếp (*Trận đấu*), và quản lý tài khoản/bài viết đã lưu (*Cá nhân*). Bố cục 4 Tab cũng là chuẩn vàng của Material 3 trên thiết bị di động.
 
-**Câu 2: Tại sao phần Bình luận lại được đặt ngay bên dưới nội dung bài báo (Màn hình 03) thay vì tách sang một màn hình riêng?**
-> **Trả lời:** Theo mô hình tâm lý học người dùng của các báo điện tử lớn (*VnExpress*, *The Athletic*), độc giả có xu hướng kéo xuống đọc bình luận của cộng đồng ngay sau khi đọc xong bài báo. Đặt khu vực bình luận nối tiếp ở cuối bài viết giúp dòng chảy trải nghiệm (*Reading-to-Discussion Flow*) liền mạch, tự nhiên.
+**Câu 2: Tại sao ngoài Tab Highlights riêng, nhóm còn đặt nút "Xem Video Highlight" ngay trong màn hình Chi tiết Trận đấu?**
+> **Trả lời:** Điều này tạo ra sự liên kết ngữ cảnh hai chiều (*Contextual Cross-Linking*): người dùng thích xem video liên tục có thể vào thẳng Tab 2 (*Highlights*), trong khi người dùng đang tra cứu tỷ số một trận đấu đã kết thúc tại Tab 3 (*Trận đấu*) có thể bấm ngay vào nút *"🎬 Xem Video Highlight"* của trận đó mà không phải tự đi tìm lại.
 
 **Câu 3: Làm sao để thể hiện tính năng "Live Match giả lập trận đấu" rõ ràng nhất trên giao diện?**
-> **Trả lời:** Nhóm thiết kế 3 tín hiệu thị giác đồng bộ trên Màn hình 05 (`Live Match Detail`):
+> **Trả lời:** Nhóm thiết kế 3 tín hiệu thị giác đồng bộ trên Màn hình 06 (`Live Match Detail`):
 > 1. **Huy hiệu `● LIVE 78'` nhấp nháy** màu xanh ngọc lục bảo (`#10B981`).
 > 2. **Hiệu ứng nháy sáng bảng tỷ số (`Score Flash`):** Mỗi khi Simulator đẩy bàn thắng mới qua Socket.io, khung tỷ số cỡ `40px` sáng rực lên trong $600\text{ ms}$.
 > 3. **Dòng sự kiện trực tiếp (`Timeline Events`):** Tự động chèn thẻ sự kiện mới (Bàn thắng, Thẻ vàng, Hạ gục Baron) lên đầu danh sách kèm nút *"⚡ Kích hoạt sự kiện mẫu"* để biểu diễn trực tiếp trước hội đồng chấm bài.
