@@ -14,21 +14,68 @@
 2. **Bình luận trong Bài báo (Article Comments):**
    - Xem danh sách bình luận thảo luận của độc giả ngay bên dưới nội dung mỗi bài viết.
    - Gửi bình luận mới dưới bài báo (yêu cầu đăng nhập JWT; hỗ trợ chế độ Khách *Guest Mode* đọc toàn bộ tin tức và bình luận).
-3. **Xem Video Highlight (Video Highlights & Player):**
-   - Duyệt danh sách video tổng hợp bàn thắng bóng đá và highlight ván đấu Esports, lọc theo bộ môn (*Tất cả / Bóng đá / Esports*).
-   - Phát video trực tiếp trong ứng dụng (`youtube_player_flutter`), hỗ trợ phóng to toàn màn hình ngang (*Fullscreen*), chuyển nhanh giữa các video liên quan và mở trực tiếp từ màn hình chi tiết trận đấu.
-4. **Lịch thi đấu & Kết quả Tỷ số (Match Schedule & Score Results):**
-   - Tra cứu lịch thi đấu và kết quả theo ngày (*Hôm qua / Hôm nay / Ngày mai*), lọc theo bộ môn (*Bóng đá / Esports*) và giải đấu.
+3. **Lịch thi đấu & Kết quả Tỷ số (Match Schedule & Score Results):**
+   - Tra cứu lịch thi đấu bóng đá và kết quả theo ngày (*Hôm qua / Hôm nay / Ngày mai*), lọc theo trạng thái và giải đấu.
    - Phân tách rõ 3 trạng thái: **Lịch sắp đá (`UPCOMING`)**, **Kết quả tỷ số (`FINISHED`)** và **Đang diễn ra (`LIVE`)**.
-5. **Live Match Giả lập Trận đấu Trực tiếp (Realtime Live Match Simulator):**
-   - Tích hợp bộ giả lập **Live Match Simulator** trên Backend Node.js kết hợp **Socket.io** tự động đẩy diễn biến trận đấu theo thời gian thực: nhảy phút thi đấu, cập nhật tỷ số mới, thanh thống kê trận đấu (*Match Stats*) và dòng sự kiện trực tiếp (*Timeline Events: Bàn thắng, Thẻ phạt, Thay người, Hạ gục Baron/Rồng*).
+4. **Diễn biến trực tiếp từ trận đấu thật:**
+   - Backend lưu tỷ số và sự kiện nhận được từ nhà cung cấp rồi gửi bản cập nhật qua Socket.IO. Màn trận hiển thị bàn thắng, thời điểm kết thúc và các sự kiện chi tiết mà nguồn hỗ trợ.
+5. **Highlights YouTube và bình luận trận đấu:**
+   - Xem video từ các kênh Premier League, Sky Sports Premier League, LALIGA và Sky Sport Bundesliga. Có bộ lọc theo giải và nút mở video gốc trên YouTube.
+   - Khách đọc bình luận theo từng trận. Người đã đăng nhập có thể gửi trong giờ thi đấu. Bình luận được lưu vào PostgreSQL và đẩy qua Socket.IO cho người cùng mở trận.
 
 ---
 
+## Chạy ArenaHub
+
+Khởi động API và PostgreSQL 17 từ thư mục gốc. API tự chạy schema SQL và nạp các bài viết mẫu khi bật chế độ demo.
+
+```powershell
+docker compose up --build -d --wait
+Invoke-RestMethod http://localhost:3000/api/v1/health
+```
+
+PostgreSQL lưu dữ liệu trong volume `arena_pg_data`. Để chạy lại app sau khi dừng, dùng `docker compose up -d --wait`. API mặc định chỉ lắng nghe trên máy này, cổng 3000. PostgreSQL chỉ nằm trong mạng Docker.
+
+Chạy app bằng Flutter 3.50 trở lên. Để xem bản web tại [localhost:18080](http://127.0.0.1:18080), build Flutter rồi chạy dịch vụ xem trước. Dịch vụ này chuyển tiếp REST và Socket.IO đến API Docker.
+
+```powershell
+Push-Location mobile_app
+flutter pub get
+flutter build web --pwa-strategy=none --dart-define=API_BASE_URL=same-origin
+Pop-Location
+docker compose --profile preview up -d web-preview
+```
+
+Để chạy trên Android Emulator, dùng `flutter run -d <android-device-id>` từ `mobile_app`. Máy giả lập mặc định kết nối qua `10.0.2.2:3000`. Để thử trên điện thoại qua USB, bật USB debugging, chạy `adb reverse tcp:3000 tcp:3000`, rồi chạy `flutter run --dart-define=API_BASE_URL=http://127.0.0.1:3000`. Bản debug hỗ trợ HTTP nội bộ. Khi dùng máy chủ HTTPS, truyền URL của máy chủ qua cùng tham số.
+
+### Dữ liệu và API
+
+Mục **Tin tức** cập nhật mỗi 15 phút từ [RSS Báo điện tử VTV](https://vtv.vn/rss.htm) và [RSS Báo Thanh Niên](https://thanhnien.vn/rss.html). Esports lấy chuyên mục **Thể thao điện tử** của VTV và các tin thi đấu nhận diện được từ chuyên mục **Game** của Thanh Niên. Chuyên mục Bóng đá lấy hai feed **Bóng đá Việt Nam**. ArenaHub hiển thị tiêu đề, đoạn giới thiệu từ RSS, tên báo và liên kết bài gốc. Đặt `VN_NEWS_ENABLED=false` để dừng đồng bộ các nguồn mặc định. Các feed cấu hình thêm bằng `FOOTBALL_RSS_URL` và `ESPORTS_RSS_URL` vẫn hoạt động.
+
+Mục **Trận đấu** hiện lịch, tỷ số và bàn thắng Premier League, Bundesliga do [OpenLigaDB](https://api.openligadb.de/index.html) cung cấp mà không cần khóa. Dữ liệu cộng đồng có thể trễ. Nhãn **Theo giờ dự kiến** chỉ cho biết cửa sổ thi đấu ước tính. Tỷ số và sự kiện dựa trên dữ liệu nguồn. Nguồn [OpenLigaDB · ODbL 1.0](https://www.openligadb.de/en/license) được ghi trên màn hình.
+
+Sao chép `.env.example` thành `.env` để bật thêm nguồn. `FOOTBALL_DATA_TOKEN` bật [Football-Data v4](https://docs.football-data.org/general/v4/match.html), đồng bộ mỗi phút cho các giải thuộc gói tài khoản, gồm LaLiga nếu được cấp quyền. API yêu cầu nguồn trả các chi tiết bàn thắng, thẻ phạt và thay người. Dữ liệu nào xuất hiện phụ thuộc vào quyền của gói. [Gói miễn phí có tỷ số trễ](https://www.football-data.org/pricing). Khi Football-Data đã trả trận của một giải theo ngày, danh sách ưu tiên nguồn đó. Đặt `OPENLIGA_ENABLED=false` để ngừng truy vấn OpenLigaDB. `FOOTBALL_RSS_URL` và `ESPORTS_RSS_URL` bật đồng bộ tiêu đề, tóm tắt và liên kết nguồn.
+
+**Highlights** đồng bộ từ [feed YouTube](https://developers.google.com/youtube/data/guides/push_notifications) của các kênh đã cấu hình khoảng mỗi năm phút. Video phát qua trình phát YouTube. Nút **Mở trên YouTube** dùng video gốc nếu kênh giới hạn nhúng.
+
+Mở **Trận đấu → Hôm nay → Đang diễn ra → Diễn biến trực tiếp** để theo dõi một trận. Chọn **Kết quả** để đọc các sự kiện đã lưu của trận kết thúc. Nếu nguồn chỉ báo tỷ số thay đổi, dòng **Cập nhật tỷ số** dùng thời điểm hệ thống nhận được cập nhật. Vào **Bình luận** để thảo luận sau khi đăng nhập. Đặt `DEMO_MODE=false` để ẩn bài viết mẫu và cấu hình `JWT_SECRET` tối thiểu 32 ký tự. Dùng mật khẩu PostgreSQL riêng cho môi trường triển khai. Đặt mật khẩu trước lần khởi tạo volume đầu tiên.
+
+| Luồng | Endpoint dưới `/api/v1` |
+| --- | --- |
+| Tài khoản | `POST /auth/register`, `POST /auth/login`, `GET /users/me`, `PUT /users/me/preferences` |
+| Tin và bình luận | `GET /news?category=&search=&teams=&page=`, `GET /news/:id`, `GET/POST /news/:id/comments` |
+| Highlights | `GET /highlights?league=&page=` |
+| Lịch và tỷ số | `GET /matches?date=YYYY-MM-DD&source=internet&sportType=&status=&league=`, `GET /matches/:id` |
+| Bình luận trận | `GET/POST /matches/:id/comments` |
+
+REST dùng ngày theo UTC+7. Socket.IO dùng `join_match_room` với `{matchId}`, `match_live_updated` cho trạng thái trận và `match_comment_added` cho bình luận trong phòng. [Tài liệu Socket.IO rooms](https://socket.io/docs/v4/rooms/).
+
+Sau khi khởi động Compose ở chế độ demo và có lịch trận đồng bộ, chạy `node backend/scripts/smoke.mjs` từ thư mục gốc để kiểm tra REST và WebSocket. Lệnh này tạo một tài khoản và một bình luận thử dưới bài viết mẫu. Chạy `node --test backend/scripts/match-events.test.mjs` để kiểm tra cách lưu và chống trùng các cập nhật tỷ số.
+
 ## 🛠️ Công nghệ Sử dụng (Tech Stack)
 
-- **Mobile App (Flutter):** Modular Clean Architecture (`presentation`, `domain`, `data`) chia theo 4 module (`news`, `highlights`, `match_center`, `auth_profile`), `provider` (`ChangeNotifier`), `get_it`, `go_router` (`StatefulShellRoute.indexedStack` 4 Tabs), `youtube_player_flutter` (v10+), `dio`, `socket_io_client`, `hive` (Local Cache & Bookmarks), `dartz`.
-- **Backend Server (Node.js):** Express.js, MongoDB & Mongoose (`User`, `Article`, `ArticleComment`, `VideoHighlight`, `Match`), `Socket.io` (Room `match:<id>` & `LiveMatchSimulator`), xác thực JWT & `bcryptjs`.
+- **Mobile App (Flutter):** Bốn tab dùng `IndexedStack`, `provider` (`ChangeNotifier`), `dio`, `socket_io_client`, trình phát YouTube và Hive (cache và bài đã lưu).
+- **Backend (Node.js):** Express.js, PostgreSQL 17 dùng `pg`, Socket.IO và xác thực JWT với `bcryptjs`. Các tài liệu thiết kế cũ dùng MongoDB. Mã nguồn và hướng dẫn chạy hiện dùng PostgreSQL.
 
 ---
 
