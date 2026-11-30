@@ -34,7 +34,7 @@ docker compose up --build -d --wait
 Invoke-RestMethod http://localhost:3000/api/v1/health
 ```
 
-PostgreSQL lưu dữ liệu trong volume `arena_pg_data`. Để chạy lại app sau khi dừng, dùng `docker compose up -d --wait`. API mặc định chỉ lắng nghe trên máy này, cổng 3000. PostgreSQL chỉ nằm trong mạng Docker.
+PostgreSQL lưu dữ liệu trong volume `arena_pg_data`. Để chạy lại app sau khi dừng, dùng `docker compose up -d --wait`. API mặc định lắng nghe trên máy này ở cổng 3000. Trong pgAdmin, kết nối tới `127.0.0.1:5433`, database `arenahub`, user `arena` và mật khẩu `POSTGRES_PASSWORD` đã dùng khi khởi tạo volume. Giá trị mặc định cho môi trường local là `arenahub-local-dev`.
 
 Chạy app bằng Flutter 3.50 trở lên. Để xem bản web tại [localhost:18080](http://127.0.0.1:18080), build Flutter rồi chạy dịch vụ xem trước. Dịch vụ này chuyển tiếp REST và Socket.IO đến API Docker.
 
