@@ -50,8 +50,10 @@ export function mergeMatchDetails(previous, snapshot, recordedAt = new Date().to
 
 export function matchTimeline(status, details) {
   const goals = details.eventFeeds?.goals ?? details.events ?? [];
+  const simulated = details.eventFeeds?.simulated ?? [];
   const events = [
     ...goals,
+    ...simulated,
     ...(details.eventFeeds?.bookings ?? []),
     ...(details.eventFeeds?.substitutions ?? []),
     ...(details.observedEvents ?? []).filter((event) =>

@@ -63,7 +63,20 @@ CREATE TABLE IF NOT EXISTS highlights (
   channel text NOT NULL,
   published_at timestamptz NOT NULL
 );
+
+ALTER TABLE highlights
+  ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'Football'
+  CHECK (category IN ('Football', 'Esports'));
+
+ALTER TABLE highlights
+  ADD COLUMN IF NOT EXISTS game text NOT NULL DEFAULT 'Football'
+  CHECK (game IN ('Football', 'LoL', 'Valorant', 'AoV'));
+
 CREATE INDEX IF NOT EXISTS highlights_published_idx
   ON highlights (published_at DESC, youtube_id);
+CREATE INDEX IF NOT EXISTS highlights_category_idx
+  ON highlights (category, published_at DESC, youtube_id);
+CREATE INDEX IF NOT EXISTS highlights_game_idx
+  ON highlights (game, published_at DESC, youtube_id);
 
 COMMIT;

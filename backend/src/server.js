@@ -7,20 +7,32 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import {
+  ARCHIVE_START_DATE, currentSeasonRange,
   db, migrate, publicUser, listArticles, getArticle, listMatches, getMatch,
-  listMatchComments, addMatchComment
+  listMatchComments, addMatchComment, listTeamSuggestions
 } from './db.js';
 import { dayKey, seedDemoArticles } from './demo.js';
 import { scheduleImports } from './sources.js';
 import { scheduleOpenLeagues } from './open-league.js';
-import { listHighlights, scheduleHighlights, seedHighlights } from './highlights.js';
+import { scheduleEspnLeagues } from './espn-leagues.js';
+import { getHighlight, listHighlights, scheduleHighlights, seedHighlights } from './highlights.js';
+import { scheduleSimulator, seedDemoMatches, simulateMatchEvent } from './match-simulator.js';
 
 const demo = process.env.DEMO_MODE !== 'false';
+const simulatorEnabled = process.env.SIMULATOR_ENABLED === 'true';
 const secret = process.env.JWT_SECRET || (demo ? randomBytes(48).toString('hex') : '');
 if (secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.');
 await migrate();
 await seedHighlights();
-if (demo) await seedDemoArticles();
+if (demo) {
+  await seedDemoArticles();
+}
+if (simulatorEnabled) {
+  await seedDemoMatches();
+} else {
+  await db.query('DELETE FROM match_comments WHERE match_id IN (SELECT id FROM matches WHERE simulated)');
+  await db.query('DELETE FROM matches WHERE simulated');
+}
 
 const app = express();
 const server = createServer(app);
@@ -54,13 +66,24 @@ async function requireUser(req, res, next) {
   next();
 }
 
+function parseVnDate(raw) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const ms = Date.parse(`${raw}T00:00:00+07:00`);
+  if (!Number.isFinite(ms) || dayKey(new Date(ms)) !== raw) return null;
+  return ms;
+}
+
 api.get('/health', async (_req, res) => {
   try {
     await db.query('SELECT 1');
-    res.json({ demo, database: 'postgresql' });
+    res.json({ demo, simulatorEnabled, database: 'postgresql', seasonRange: currentSeasonRange() });
   } catch {
     res.status(503).json({ message: 'PostgreSQL chưa sẵn sàng.' });
   }
+});
+api.get('/teams', async (req, res) => {
+  const q = text(req.query.q).slice(0, 60);
+  res.json({ items: await listTeamSuggestions(q) });
 });
 api.post('/auth/register', accounts, async (req, res) => {
   const email = text(req.body?.email).toLowerCase();
@@ -98,10 +121,20 @@ api.put('/users/me/preferences', requireUser, async (req, res) => {
 
 api.get('/news', async (req, res) => {
   const category = text(req.query.category);
+  const region = text(req.query.region).toUpperCase();
+  const game = text(req.query.game);
   const search = text(req.query.search).slice(0, 100);
   const tags = text(req.query.teams).split(',').map(text).filter(Boolean).slice(0, 20);
   const page = Math.max(1, Math.min(200, parseInt(req.query.page, 10) || 1));
-  res.json(await listArticles({ demo, category, search, tags, page }));
+  res.json(await listArticles({
+    demo,
+    category: ['Football', 'Esports'].includes(category) ? category : '',
+    region: ['VN', 'INTL'].includes(region) ? region : '',
+    game: ['Football', 'LoL', 'Valorant', 'AoV'].includes(game) ? game : '',
+    search,
+    tags,
+    page
+  }));
 });
 async function articleRecord(req, res, next) {
   req.article = await getArticle(req.params.id, demo);
@@ -126,33 +159,76 @@ api.post('/news/:id/comments', requireUser, limit(5, { keyGenerator: (req) => re
 });
 
 api.get('/highlights', async (req, res) => {
+  const category = text(req.query.category).slice(0, 30);
+  const game = text(req.query.game).slice(0, 30);
   const league = text(req.query.league).slice(0, 60);
   const page = Math.max(1, Math.min(200, parseInt(req.query.page, 10) || 1));
-  res.json(await listHighlights({ league, page }));
+  res.json(await listHighlights({ category, game, league, page }));
+});
+api.get('/highlights/:videoId', async (req, res) => {
+  const video = await getHighlight(text(req.params.videoId));
+  if (!video) return fail(res, 404, 'Không tìm thấy video highlight.');
+  res.json(video);
 });
 
 api.get('/matches', async (req, res) => {
-  const date = text(req.query.date) || dayKey();
-  const start = Date.parse(`${date}T00:00:00+07:00`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(start) || dayKey(new Date(start)) !== date) {
+  const fallbackDay = text(req.query.date) || dayKey();
+  const dateFrom = text(req.query.dateFrom) || fallbackDay;
+  const dateTo = text(req.query.dateTo) || dateFrom;
+  const startMs = parseVnDate(dateFrom);
+  const endDayMs = parseVnDate(dateTo);
+  if (startMs === null || endDayMs === null) {
     return fail(res, 400, 'Ngày phải có dạng YYYY-MM-DD.');
   }
+  if (startMs > endDayMs) {
+    return fail(res, 400, 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.');
+  }
+  const seasonRange = currentSeasonRange();
+  if (dateFrom < ARCHIVE_START_DATE) {
+    return fail(res, 400, `Lịch sử trận đấu bắt đầu từ mùa giải hiện tại (${ARCHIVE_START_DATE}).`);
+  }
+  const daysSpan = Math.round((endDayMs - startMs) / 86400000) + 1;
+  if (daysSpan > 31) {
+    return fail(res, 400, 'Khoảng thời gian tối đa cho mỗi lần tra cứu là 31 ngày.');
+  }
   const source = text(req.query.source);
-  if (!['', 'internet'].includes(source)) return fail(res, 400, 'Nguồn trận đấu không hợp lệ.');
-  res.json({ items: await listMatches({
-    start: new Date(start), end: new Date(start + 86400000),
-    sportType: text(req.query.sportType), status: text(req.query.status), league: text(req.query.league)
-  }) });
+  if (!['', 'all', 'internet', 'demo'].includes(source)) {
+    return fail(res, 400, 'Nguồn trận đấu không hợp lệ.');
+  }
+  const game = text(req.query.game);
+  res.json({
+    items: await listMatches({
+      demo: simulatorEnabled,
+      source,
+      start: new Date(startMs),
+      end: new Date(endDayMs + 86400000),
+      sportType: text(req.query.sportType),
+      game: ['Football', 'LoL', 'Valorant', 'AoV'].includes(game) ? game : '',
+      status: text(req.query.status),
+      league: text(req.query.league)
+    }),
+    range: { dateFrom, dateTo },
+    seasonRange
+  });
 });
 api.get('/matches/:id', async (req, res) => {
-  const match = await getMatch(req.params.id);
+  const match = await getMatch(req.params.id, simulatorEnabled);
   if (!match) return fail(res, 404, 'Không tìm thấy trận đấu.');
   res.json(match);
 });
 const publish = (match) => io.to(`match:${match.id}`).emit('match_live_updated', match);
 
+api.post('/matches/:id/simulate-event', limit(30), async (req, res) => {
+  if (!simulatorEnabled) return fail(res, 404, 'Chế độ giả lập trận đấu đang tắt.');
+  const forceGoal = req.body?.forceGoal === true;
+  const updated = await simulateMatchEvent(req.params.id, { forceGoal });
+  if (!updated) return fail(res, 404, 'Không tìm thấy trận đấu LIVE giả lập.');
+  publish(updated);
+  res.json(updated);
+});
+
 api.get('/matches/:id/comments', async (req, res) => {
-  const match = await getMatch(req.params.id);
+  const match = await getMatch(req.params.id, simulatorEnabled);
   if (!match) return fail(res, 404, 'Không tìm thấy trận đấu.');
   res.json({ items: await listMatchComments(match.id) });
 });
@@ -160,9 +236,9 @@ api.post('/matches/:id/comments', requireUser,
   limit(25, { keyGenerator: (req) => req.user.id }), async (req, res) => {
     const content = text(req.body?.content);
     if (!content || [...content].length > 300) return fail(res, 400, 'Bình luận cần từ 1 đến 300 ký tự.');
-    const match = await getMatch(req.params.id);
+    const match = await getMatch(req.params.id, simulatorEnabled);
     if (!match) return fail(res, 404, 'Không tìm thấy trận đấu.');
-    const comment = await addMatchComment(match.id, req.user, content);
+    const comment = await addMatchComment(match.id, req.user, content, simulatorEnabled);
     if (!comment) return fail(res, 409, 'Chỉ gửi bình luận khi trận đang diễn ra.');
     io.to(`match:${match.id}`).emit('match_comment_added', comment);
     res.status(201).json(comment);
@@ -177,6 +253,12 @@ app.use((err, _req, res, _next) => {
   return fail(res, 500, 'Máy chủ tạm thời gặp sự cố.');
 });
 
+const broadcastViewers = (matchId) => {
+  const room = `match:${matchId}`;
+  const count = io.sockets.adapter.rooms.get(room)?.size ?? 0;
+  io.to(room).emit('viewer_count', { matchId, count });
+};
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!token) return next();
@@ -190,23 +272,45 @@ io.on('connection', (socket) => {
     if (!id || id.length > 100 || Date.now() - lastJoin < 500) return;
     lastJoin = Date.now();
     try {
-      const match = await getMatch(id);
+      const match = await getMatch(id, simulatorEnabled);
       if (!match || !socket.connected) return;
-      for (const room of socket.rooms) if (room.startsWith('match:')) await socket.leave(room);
+      for (const room of socket.rooms) {
+        if (room.startsWith('match:')) {
+          const prevId = room.slice(6);
+          await socket.leave(room);
+          broadcastViewers(prevId);
+        }
+      }
       await socket.join(`match:${id}`);
-      const snapshot = await getMatch(id);
+      const snapshot = await getMatch(id, simulatorEnabled);
       if (snapshot) {
         socket.emit('match_live_updated', snapshot);
         socket.emit('match_room_joined', { matchId: id });
+        broadcastViewers(id);
       }
     } catch (err) { console.error('Socket join failed', err); }
   });
-  socket.on('leave_match_room', (input) => socket.leave(`match:${text(input?.matchId)}`));
+  socket.on('leave_match_room', async (input) => {
+    const id = text(input?.matchId);
+    if (!id) return;
+    await socket.leave(`match:${id}`);
+    broadcastViewers(id);
+  });
+  socket.on('disconnecting', () => {
+    for (const room of socket.rooms) {
+      if (room.startsWith('match:')) {
+        const matchId = room.slice(6);
+        setTimeout(() => broadcastViewers(matchId), 0);
+      }
+    }
+  });
 });
 
 scheduleImports(publish);
 scheduleOpenLeagues(publish);
+scheduleEspnLeagues(publish);
 scheduleHighlights();
+if (simulatorEnabled) scheduleSimulator(publish);
 server.listen(3000, '0.0.0.0', () => console.log('ArenaHub API listening on :3000'));
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => io.close(async () => { await db.end(); process.exit(0); }));

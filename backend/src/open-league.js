@@ -1,6 +1,10 @@
 import { saveMatch } from './db.js';
 
-const coverage = { pl: ['Premier League', 'PL'], bl1: ['Bundesliga', 'BL1'] };
+const coverage = {
+  pl: ['Premier League', 'PL'],
+  bl1: ['Bundesliga', 'BL1'],
+  ucl: ['UEFA Champions League', 'CL'],
+};
 const hour = 3600000;
 
 async function openData(path) {
@@ -40,11 +44,20 @@ export function normalizeOpenMatch(row, [league, leagueCode], now = Date.now()) 
   const status = matchIsFinished ? 'FINISHED' : recent ? 'LIVE' : 'UPCOMING';
   const score = matchIsFinished ? (result ?? lastGoal) : (lastGoal ?? result);
   return {
-    id: `old-${matchID}`, sportType: 'Football', league, leagueCode, startTime, status,
-    source: 'OpenLigaDB', sourceUrl: 'https://www.openligadb.de/en/license',
+    id: `old-${matchID}`,
+    sportType: 'Football',
+    game: 'Football',
+    league,
+    leagueCode,
+    startTime,
+    status,
+    source: 'OpenLigaDB',
+    sourceUrl: 'https://www.openligadb.de/en/license',
     sourceUpdatedAt: row.lastUpdateDateTime ?? null,
     liveEstimated: status === 'LIVE',
-    homeTeam: team(row.team1), awayTeam: team(row.team2), minute: null,
+    homeTeam: team(row.team1),
+    awayTeam: team(row.team2),
+    minute: null,
     homeScore: status === 'UPCOMING' ? null : (score?.pointsTeam1 ?? score?.scoreTeam1 ?? null),
     awayScore: status === 'UPCOMING' ? null : (score?.pointsTeam2 ?? score?.scoreTeam2 ?? null),
     eventFeeds: { goals: events },
@@ -54,18 +67,37 @@ export function normalizeOpenMatch(row, [league, leagueCode], now = Date.now()) 
 export function scheduleOpenLeagues(publish) {
   if (process.env.OPENLIGA_ENABLED === 'false') return;
   for (const [index, [shortcut, league]] of Object.entries(coverage).entries()) {
-    let directoryAt = 0;
+    let seasonSyncedAt = 0;
     let currentGroup = 0;
     let season;
     let failures = 0;
     let groups = new Map();
 
-    async function syncGroup(order, force) {
+    async function syncFullSeason(targetSeason) {
+      const rows = await openData(`getmatchdata/${shortcut}/${targetSeason}`);
+      for (const row of rows) {
+        const normalized = normalizeOpenMatch(row, league);
+        if (normalized) {
+          await saveMatch(normalized);
+        }
+      }
+      const group = await openData(`getcurrentgroup/${shortcut}`);
+      currentGroup = group.groupOrderID;
+      groups.clear();
+      for (const order of [currentGroup - 1, currentGroup, currentGroup + 1].filter((day) => day > 0)) {
+        const groupRows = rows.filter((row) => row.group?.groupOrderID === order);
+        groups.set(order, { stamp: null, rows: groupRows });
+      }
+      season = targetSeason;
+      seasonSyncedAt = Date.now();
+    }
+
+    async function syncGroup(order) {
       const key = `${shortcut}/${season}/${order}`;
       const previous = groups.get(order);
-      if (!force && !previous) return;
-      const stamp = force ? null : await openData(`getlastchangedate/${key}`);
-      const rows = force || stamp !== previous.stamp
+      if (!previous) return;
+      const stamp = await openData(`getlastchangedate/${key}`);
+      const rows = stamp !== previous.stamp
         ? await openData(`getmatchdata/${key}`)
         : previous.rows;
       groups.set(order, { stamp, rows });
@@ -82,24 +114,20 @@ export function scheduleOpenLeagues(publish) {
       let delay = 90_000;
       try {
         const now = new Date();
+        // Automatically transitions to the new European season every July 1 without code changes.
         const nextSeason = now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
-        const refreshDirectory = !directoryAt || nextSeason !== season || Date.now() - directoryAt > 6 * hour;
-        if (refreshDirectory) {
-          const group = await openData(`getcurrentgroup/${shortcut}`);
-          currentGroup = group.groupOrderID;
-          season = nextSeason;
-          for (const order of [currentGroup - 1, currentGroup, currentGroup + 1].filter((day) => day > 0)) {
-            await syncGroup(order, true);
+        const needFullRefresh = !seasonSyncedAt || nextSeason !== season || Date.now() - seasonSyncedAt > 12 * hour;
+        if (needFullRefresh) {
+          await syncFullSeason(nextSeason);
+        } else {
+          const activeGroups = [...groups].filter(([, group]) =>
+            group.rows.some((row) => !row.matchIsFinished &&
+              Math.abs(Date.now() - Date.parse(row.matchDateTimeUTC)) < 4 * hour));
+          if (!activeGroups.length) {
+            delay = 30 * 60_000;
+          } else {
+            for (const [order] of activeGroups) await syncGroup(order);
           }
-          for (const order of groups.keys()) if (Math.abs(order - currentGroup) > 1) groups.delete(order);
-          directoryAt = Date.now();
-        }
-        const activeGroups = [...groups].filter(([, group]) =>
-          group.rows.some((row) => !row.matchIsFinished &&
-            Math.abs(Date.now() - Date.parse(row.matchDateTimeUTC)) < 4 * hour));
-        if (!activeGroups.length) delay = 30 * 60_000;
-        if (!refreshDirectory) {
-          for (const [order] of activeGroups) await syncGroup(order, false);
         }
         failures = 0;
       } catch (error) {

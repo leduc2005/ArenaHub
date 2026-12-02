@@ -64,8 +64,8 @@ Mở **Trận đấu → Hôm nay → Đang diễn ra → Diễn biến trực t
 | --- | --- |
 | Tài khoản | `POST /auth/register`, `POST /auth/login`, `GET /users/me`, `PUT /users/me/preferences` |
 | Tin và bình luận | `GET /news?category=&search=&teams=&page=`, `GET /news/:id`, `GET/POST /news/:id/comments` |
-| Highlights | `GET /highlights?league=&page=` |
-| Lịch và tỷ số | `GET /matches?date=YYYY-MM-DD&source=internet&sportType=&status=&league=`, `GET /matches/:id` |
+| Highlights | `GET /highlights?category=&league=&page=`, `GET /highlights/:videoId` |
+| Lịch, tỷ số & Simulator | `GET /matches?date=YYYY-MM-DD&sportType=&status=&league=`, `GET /matches/:id`, `POST /matches/:id/simulate-event` (`DEMO_MODE=true`) |
 | Bình luận trận | `GET/POST /matches/:id/comments` |
 
 REST dùng ngày theo UTC+7. Socket.IO dùng `join_match_room` với `{matchId}`, `match_live_updated` cho trạng thái trận và `match_comment_added` cho bình luận trong phòng. [Tài liệu Socket.IO rooms](https://socket.io/docs/v4/rooms/).
@@ -74,8 +74,8 @@ Sau khi khởi động Compose ở chế độ demo và có lịch trận đồn
 
 ## 🛠️ Công nghệ Sử dụng (Tech Stack)
 
-- **Mobile App (Flutter):** Bốn tab dùng `IndexedStack`, `provider` (`ChangeNotifier`), `dio`, `socket_io_client`, trình phát YouTube và Hive (cache và bài đã lưu).
-- **Backend (Node.js):** Express.js, PostgreSQL 17 dùng `pg`, Socket.IO và xác thực JWT với `bcryptjs`. Các tài liệu thiết kế cũ dùng MongoDB. Mã nguồn và hướng dẫn chạy hiện dùng PostgreSQL.
+- **Mobile App (Flutter):** Modular Clean Architecture 3 tầng (`presentation`, `domain`, `data`) cho 4 module (`auth_profile`, `news`, `highlights`, `match_center`), `provider` (`ChangeNotifier`), `get_it`, `go_router` (`StatefulShellRoute.indexedStack` 4 Tab: *Tin tức – Highlights – Trận đấu – Cá nhân*), `dartz` (`Either<Failure, T>`), `dio`, `socket_io_client`, `youtube_player` v4 (Android/iOS/Web), `hive` (5 Box đệm & Bookmarks Offline), `cached_network_image`, `shimmer`, `flutter_secure_storage`.
+- **Backend (Node.js):** Express 5, PostgreSQL 17 (`pg`), Socket.IO (phòng `match:<id>`, `LiveMatchSimulator` + `POST /api/v1/matches/:id/simulate-event` khi `DEMO_MODE=true`), đồng bộ RSS tin tức VTV/Thanh Niên, YouTube RSS Highlights (Bóng đá + Esports LoL), OpenLigaDB / Football-Data v4 và xác thực JWT + `bcryptjs`.
 
 ---
 

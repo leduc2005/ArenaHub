@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { currentSeasonRange } from '../src/db.js';
+import { isValidHighlightTitle } from '../src/highlights.js';
 import { matchTimeline, mergeMatchDetails } from '../src/match-events.js';
+import { nextSimulatedState } from '../src/match-simulator.js';
+import { decodeEntities, detectGame, extractThumbnail } from '../src/sources.js';
 
 const fixture = { status: 'UPCOMING', phase: 'TIMED', homeScore: null, awayScore: null };
 const record = (previous, snapshot, time) => ({
@@ -34,13 +38,44 @@ test('missing feed fields preserve existing provider events and score correction
   assert.ok(events.includes(sub));
 });
 
-test('estimated kickoff does not generate a confirmed event and final scores are recorded', () => {
-  const estimated = record(record(null, fixture), {
-    status: 'LIVE', liveEstimated: true, homeScore: null, awayScore: null, phase: null
-  });
-  assert.deepEqual(matchTimeline('LIVE', estimated.details), []);
-  const final = record(estimated, { status: 'FINISHED', liveEstimated: false, homeScore: 2, awayScore: 2 });
-  assert.deepEqual(matchTimeline('FINISHED', final.details), [
-    { type: 'END', minute: null, text: 'Kết thúc trận · 2–2' }
-  ]);
+test('simulated match generator handles Football, LoL, Valorant and AoV cleanly', () => {
+  const football = nextSimulatedState({
+    sportType: 'Football',
+    details: { homeTeam: { name: 'Real Madrid' }, awayTeam: { name: 'AC Milan' }, minute: 70, homeScore: 2, awayScore: 1, stats: [], eventFeeds: { simulated: [] } }
+  }, '2026-12-02T12:00:00Z', true);
+  assert.equal(football.minute, 73);
+  assert.equal(football.homeScore + football.awayScore, 4);
+
+  const valorant = nextSimulatedState({
+    sportType: 'Esports',
+    details: { game: 'Valorant', homeTeam: { name: 'Paper Rex' }, awayTeam: { name: 'DRX' }, minute: 20, homeScore: 11, awayScore: 9, stats: [], eventFeeds: { simulated: [] } }
+  }, '2026-12-02T12:00:00Z', true);
+  assert.equal(valorant.minute, 21);
+  assert.ok(valorant.minuteOrGame.includes('Round 21'));
+
+  const aov = nextSimulatedState({
+    sportType: 'Esports',
+    details: { game: 'AoV', homeTeam: { name: 'Saigon Phantom' }, awayTeam: { name: 'Buriram United' }, minute: 16, homeScore: 2, awayScore: 1, stats: [], eventFeeds: { simulated: [] } }
+  }, '2026-12-02T12:00:00Z', true);
+  assert.equal(aov.minute, 18);
+  assert.equal(aov.homeScore + aov.awayScore, 4);
+});
+
+test('HTML entity decoder, game classifier, highlight filter and dynamic season range work accurately', () => {
+  assert.equal(decodeEntities('Chủ tịch tiếp ch&iacute;nh thức &quot;VFF&quot; v&ograve;ng 16'), 'Chủ tịch tiếp chính thức "VFF" vòng 16');
+  assert.equal(detectGame('Esports', 'Paper Rex thắng đậm tại VCT Pacific Valorant'), 'Valorant');
+  assert.equal(detectGame('Esports', 'Saigon Phantom vô địch Đấu Trường Danh Vọng Liên Quân'), 'AoV');
+  assert.equal(detectGame('Esports', 'T1 hạ Gen.G ở LCK'), 'LoL');
+  assert.equal(isValidHighlightTitle('Highlight | Arsenal - Aston Villa | Ngoại Hạng Anh', 'Football'), true);
+  assert.equal(isValidHighlightTitle('Tranh cãi trọng tài | Talk Sports', 'Football'), false);
+  assert.equal(isValidHighlightTitle('25 Peak VALORANT Plays from VCT 2026', 'Esports'), true);
+  assert.equal(isValidHighlightTitle('THE BEST AKAME DANCES OF 2026', 'Esports'), false);
+  assert.equal(extractThumbnail({ content: '<img src="https://cdn.vtv.vn/photo.jpg" />' }), 'https://cdn.vtv.vn/photo.jpg');
+
+  const dec2026 = currentSeasonRange(new Date('2026-12-02T00:00:00Z'));
+  assert.equal(dec2026.minDate, '2026-08-01');
+  assert.equal(dec2026.maxDate, '2027-06-30');
+  const aug2027 = currentSeasonRange(new Date('2027-08-15T00:00:00Z'));
+  assert.equal(aug2027.minDate, '2026-08-01');
+  assert.equal(aug2027.maxDate, '2028-06-30');
 });

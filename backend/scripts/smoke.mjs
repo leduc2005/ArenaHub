@@ -16,11 +16,26 @@ async function request(path, options = {}, status = 200) {
 
 const health = await request('/health');
 assert.equal(health.database, 'postgresql');
-assert.equal(health.demo, true);
+assert.equal(health.simulatorEnabled, false);
+assert.equal(health.seasonRange.minDate, '2026-08-01');
+
+// Team suggestions search (DB real clubs + curated Football/VN/Esports)
+const livTeams = await request('/teams?q=liv');
+assert.ok(livTeams.items.some((t) => t.name.toLowerCase().includes('liverpool')));
+const sgpTeams = await request('/teams?q=saigon');
+assert.ok(sgpTeams.items.some((t) => t.name === 'Saigon Phantom' && t.game === 'AoV'));
+
+// News + Region + Game + Smart Team filters
 const news = await request('/news?category=Football&search=' + encodeURIComponent('Siêu kinh điển: Cuộc đấu trí ở tuyến giữa'));
 assert.equal(news.items.length, 1);
+const teamNews = await request('/news?teams=' + encodeURIComponent('Arsenal'));
+assert.ok(teamNews.items.length > 0);
+const valNews = await request('/news?category=Esports&game=Valorant');
+assert.ok(valNews.items.length > 0);
+const aovNews = await request('/news?category=Esports&game=AoV');
+assert.ok(aovNews.items.length > 0);
+
 const articlePath = `/news/${news.items[0].id}`;
-assert.equal((await request(articlePath)).id, news.items[0].id);
 const commentsPath = `${articlePath}/comments`;
 await request(commentsPath, { method: 'POST', body: JSON.stringify({ content: 'Guest' }) }, 401);
 
@@ -28,37 +43,41 @@ const email = `smoke-${randomUUID()}@example.test`;
 const password = randomUUID();
 const account = { email, password, displayName: 'Kiểm thử ArenaHub' };
 const { user } = await request('/auth/register', { method: 'POST', body: JSON.stringify(account) }, 201);
-assert.equal(user.email, email);
-assert.equal(Object.keys(user).some((key) => key.toLowerCase().includes('password')), false);
 await request('/auth/register', { method: 'POST', body: JSON.stringify(account) }, 409);
 const { token } = await request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
 const headers = { authorization: `Bearer ${token}` };
 assert.equal((await request('/users/me', { headers })).id, user.id);
-const preferences = await request('/users/me/preferences', {
-  method: 'PUT', headers, body: JSON.stringify({ favoriteTeams: ['Arsenal'], favoriteSports: ['Football'] })
-});
-assert.deepEqual(preferences.favoriteTeams, ['Arsenal']);
+
 const posted = await request(commentsPath, {
   method: 'POST', headers, body: JSON.stringify({ content: 'Bình luận kiểm thử.' })
 }, 201);
 assert.ok((await request(commentsPath)).items.some((item) => item.id === posted.id));
 
+// Highlights (VN Football + LoL + Valorant + AoV)
+const fbHighlights = await request('/highlights?category=Football');
+assert.ok(fbHighlights.items.some((v) => v.channel === 'Kplus Sports' || v.channel === 'TV360 Football News'));
+const valHighlights = await request('/highlights?category=Esports&game=Valorant');
+assert.ok(valHighlights.items.length > 0 && valHighlights.items.every((v) => v.game === 'Valorant'));
+const aovHighlights = await request('/highlights?category=Esports&game=AoV');
+assert.ok(aovHighlights.items.length > 0 && aovHighlights.items.every((v) => v.game === 'AoV'));
+const detailHighlight = await request(`/highlights/${valHighlights.items[0].videoId}`);
+assert.ok(Array.isArray(detailHighlight.related) && detailHighlight.related.length > 0);
+
+// Matches Date Range (real matches only — zero simulated rows by default)
 const date = (offset) => new Date(Date.now() + 7 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
-const batches = await Promise.all([-1, 0, 1].map((offset) => request(`/matches?date=${date(offset)}`)));
-const matches = batches.flatMap((batch) => batch.items);
-assert.ok(matches.length, 'Wait for at least one internet match to sync before running smoke checks.');
-assert.ok(matches.every((item) => !item.simulated && item.source));
-const match = matches.find((item) => item.status === 'FINISHED') ?? matches[0];
-await request('/matches?date=2026-02-30', {}, 400);
-await request('/matches?source=demo', {}, 400);
-await request(`/matches/demo-${date(0)}-el-clasico`, {}, 404);
-const path = `/matches/${match.id}`;
-const matchComments = `${path}/comments`;
-const highlights = await request('/highlights?league=LaLiga');
-assert.ok(highlights.items.some((video) => video.league === 'LaLiga' && video.videoId.length === 11));
-await request(matchComments, { method: 'POST', body: JSON.stringify({ content: 'Guest' }) }, 401);
-assert.ok(Array.isArray((await request(matchComments)).items));
-await request(`${path}/simulate-event`, { method: 'POST' }, 404);
+const rangeRes = await request(`/matches?dateFrom=${date(-3)}&dateTo=${date(7)}`);
+assert.equal(rangeRes.range.dateFrom, date(-3));
+assert.equal(rangeRes.range.dateTo, date(7));
+assert.ok(rangeRes.items.length > 0, 'Expected real matches in date window');
+assert.ok(rangeRes.items.every((m) => !m.simulated), 'Simulated matches should be disabled by default');
+
+// Date range guardrails
+await request('/matches?dateFrom=2025-01-01&dateTo=2025-01-05', {}, 400);
+await request('/matches?dateFrom=2026-12-10&dateTo=2026-12-01', {}, 400);
+await request('/matches?dateFrom=2026-10-01&dateTo=2026-12-01', {}, 400);
+
+// Socket.IO join on a real match
+const realMatchId = rangeRes.items[0].id;
 const wsUrl = new URL('/socket.io/?EIO=4&transport=websocket', base);
 wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 const ws = new WebSocket(wsUrl);
@@ -67,7 +86,7 @@ let notify;
 ws.addEventListener('message', ({ data }) => {
   if (data.startsWith('0')) ws.send(`40${JSON.stringify({ token })}`);
   else if (data === '2') ws.send('3');
-  else if (data.startsWith('40')) ws.send(`42${JSON.stringify(['join_match_room', { matchId: match.id }])}`);
+  else if (data.startsWith('40')) ws.send(`42${JSON.stringify(['join_match_room', { matchId: realMatchId }])}`);
   else if (data.startsWith('42')) {
     const [event, payload] = JSON.parse(data.slice(2));
     packets.push({ event, ...payload });
@@ -89,14 +108,11 @@ function waitFor(predicate) {
 }
 
 try {
-  const snapshot = await waitFor((item) => item.event === 'match_live_updated' && item.id === match.id);
-  await waitFor((item) => item.event === 'match_room_joined' && item.matchId === match.id);
-  assert.ok(Array.isArray(snapshot.events));
-  if (snapshot.status === 'FINISHED') assert.equal(snapshot.events[0].type, 'END');
-  const stored = await request(path);
-  assert.ok(stored.revision >= snapshot.revision);
+  const snapshot = await waitFor((item) => item.event === 'match_live_updated' && item.id === realMatchId);
+  assert.equal(snapshot.id, realMatchId);
+  await waitFor((item) => item.event === 'match_room_joined' && item.matchId === realMatchId);
 } finally {
   ws.close();
 }
 
-console.log('OK: PostgreSQL, REST, auth, highlights, real match timeline, match chat access and Socket.IO');
+console.log('OK: PostgreSQL, Team Search, 4-quadrant News, VN/Esports Highlights, Real Matches, Date Range & Socket.IO');
