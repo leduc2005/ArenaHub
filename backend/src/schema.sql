@@ -79,4 +79,29 @@ CREATE INDEX IF NOT EXISTS highlights_category_idx
 CREATE INDEX IF NOT EXISTS highlights_game_idx
   ON highlights (game, published_at DESC, youtube_id);
 
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  token text PRIMARY KEY,
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  team_ids text[] NOT NULL DEFAULT '{}',
+  team_names text[] NOT NULL DEFAULT '{}',
+  league_slugs text[] NOT NULL DEFAULT '{}',
+  league_names text[] NOT NULL DEFAULT '{}',
+  reminder_minutes smallint NOT NULL DEFAULT 30 CHECK (reminder_minutes IN (15, 30)),
+  notify_reminder boolean NOT NULL DEFAULT true,
+  notify_started boolean NOT NULL DEFAULT true,
+  notify_goals boolean NOT NULL DEFAULT true,
+  notify_ended boolean NOT NULL DEFAULT true,
+  notify_highlights boolean NOT NULL DEFAULT true,
+  notify_news boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+
+CREATE TABLE IF NOT EXISTS notification_deliveries (
+  delivery_key text PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notification_deliveries_created_idx
+  ON notification_deliveries (created_at);
+
 COMMIT;

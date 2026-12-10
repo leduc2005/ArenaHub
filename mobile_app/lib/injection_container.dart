@@ -20,11 +20,13 @@ import 'features/highlights/domain/usecases/highlight_usecases.dart';
 import 'features/highlights/presentation/providers/highlight_provider.dart';
 import 'features/match_center/data/datasources/match_local_datasource.dart';
 import 'features/match_center/data/datasources/match_remote_datasource.dart';
+import 'features/match_center/data/datasources/standings_remote_datasource.dart';
 import 'features/match_center/data/repositories/match_repository_impl.dart';
 import 'features/match_center/domain/repositories/match_repository.dart';
 import 'features/match_center/domain/usecases/match_usecases.dart';
 import 'features/match_center/presentation/providers/live_match_provider.dart';
 import 'features/match_center/presentation/providers/match_provider.dart';
+import 'features/match_center/presentation/providers/standings_provider.dart';
 import 'features/news/data/datasources/news_local_datasource.dart';
 import 'features/news/data/datasources/news_remote_datasource.dart';
 import 'features/news/data/repositories/news_repository_impl.dart';
@@ -32,6 +34,9 @@ import 'features/news/domain/repositories/news_repository.dart';
 import 'features/news/domain/usecases/news_usecases.dart';
 import 'features/news/presentation/providers/article_detail_provider.dart';
 import 'features/news/presentation/providers/news_provider.dart';
+import 'features/notifications/data/local_notification_service.dart';
+import 'features/notifications/data/push_messaging_service.dart';
+import 'features/notifications/presentation/providers/notification_provider.dart';
 
 final sl = GetIt.instance;
 
@@ -47,6 +52,16 @@ Future<void> initDependencies() async {
     ..registerLazySingleton<NetworkInfo>(() => NetworkInfoImpl(sl()))
     ..registerLazySingleton<DioClient>(() => DioClient(sl()))
     ..registerLazySingleton<SocketService>(() => SocketService(sl()));
+
+  final localNotifications = LocalNotificationService();
+  await localNotifications.initialize();
+  sl
+    ..registerSingleton<LocalNotificationService>(localNotifications)
+    ..registerSingleton<PushMessagingService>(
+      PushMessagingService(sl(), localNotifications),
+    )
+    ..registerFactory(() => NotificationProvider(sl(), sl(), sl(), sl()));
+  await sl<PushMessagingService>().initialize();
 
   _initAuthFeature();
   _initNewsFeature();
@@ -117,11 +132,8 @@ void _initHighlightsFeature() {
       () => HighlightLocalDataSourceImpl(sl()),
     )
     ..registerLazySingleton<HighlightRepository>(
-      () => HighlightRepositoryImpl(
-        remote: sl(),
-        local: sl(),
-        networkInfo: sl(),
-      ),
+      () =>
+          HighlightRepositoryImpl(remote: sl(), local: sl(), networkInfo: sl()),
     )
     ..registerLazySingleton(() => GetHighlightsUseCase(sl()))
     ..registerLazySingleton(() => GetHighlightDetailUseCase(sl()))
@@ -136,6 +148,7 @@ void _initHighlightsFeature() {
 
 void _initMatchCenterFeature() {
   sl
+    ..registerLazySingleton(() => StandingsRemoteDataSource(sl()))
     ..registerLazySingleton<MatchRemoteDataSource>(
       () => MatchRemoteDataSourceImpl(sl()),
     )
@@ -153,6 +166,7 @@ void _initMatchCenterFeature() {
     ..registerFactory(
       () => MatchProvider(repository: sl(), getMatchesUseCase: sl()),
     )
+    ..registerFactory(() => StandingsProvider(sl()))
     ..registerFactory(
       () => LiveMatchProvider(
         getMatchDetailUseCase: sl(),

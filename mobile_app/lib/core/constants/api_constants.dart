@@ -9,7 +9,7 @@ String get serverUrl {
       : 'http://localhost:3000';
 }
 
-final DateTime archiveStartDate = DateTime(2026, 8, 1);
+final DateTime archiveStartDate = DateTime(arenaTodayDate().year, 1, 1);
 
 DateTime currentSeasonEndDate([DateTime? now]) {
   final date = now ?? DateTime.now();
@@ -48,7 +48,10 @@ String formatViDayHeader(String isoDate) {
     'Chủ Nhật',
   ];
   final today = arenaTodayDate();
-  final dayStr = formatShortViDate(parsed, includeYear: parsed.year != today.year);
+  final dayStr = formatShortViDate(
+    parsed,
+    includeYear: parsed.year != today.year,
+  );
   if (parsed.year == today.year &&
       parsed.month == today.month &&
       parsed.day == today.day) {

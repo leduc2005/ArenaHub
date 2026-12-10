@@ -72,6 +72,16 @@ REST dùng ngày theo UTC+7. Socket.IO dùng `join_match_room` với `{matchId}`
 
 Sau khi khởi động Compose ở chế độ demo và có lịch trận đồng bộ, chạy `node backend/scripts/smoke.mjs` từ thư mục gốc để kiểm tra REST và WebSocket. Lệnh này tạo một tài khoản và một bình luận thử dưới bài viết mẫu. Chạy `node --test backend/scripts/match-events.test.mjs` để kiểm tra cách lưu và chống trùng các cập nhật tỷ số.
 
+### Theo dõi và thông báo
+
+Ứng dụng lưu đội/giải đang theo dõi và các lựa chọn thông báo ngay trên máy. Nhắc trước trận 15 hoặc 30 phút dùng lịch thông báo Android; chạm vào thông báo mở thẳng trang trận đấu. Backend hỗ trợ Firebase Cloud Messaging cho lúc bắt đầu, bàn thắng, kết thúc, highlight và tin nóng, có chống gửi trùng theo trạng thái/tỷ số.
+
+Để bật push trên bản triển khai:
+
+1. Tạo Android app `com.arenahub.arenahub` trong Firebase, tải `google-services.json` vào `mobile_app/android/app/` (không commit file này).
+2. Tạo service account Firebase Admin và đặt toàn bộ JSON vào secret `FIREBASE_SERVICE_ACCOUNT_JSON` của backend.
+3. Build lại APK và khởi động lại backend. Nếu chưa có hai cấu hình trên, app và backend vẫn chạy; chỉ push khi app đóng bị tắt, còn nhắc trước trận trên máy vẫn hoạt động.
+
 ## 🛠️ Công nghệ Sử dụng (Tech Stack)
 
 - **Mobile App (Flutter):** Modular Clean Architecture 3 tầng (`presentation`, `domain`, `data`) cho 4 module (`auth_profile`, `news`, `highlights`, `match_center`), `provider` (`ChangeNotifier`), `get_it`, `go_router` (`StatefulShellRoute.indexedStack` 4 Tab: *Tin tức – Highlights – Trận đấu – Cá nhân*), `dartz` (`Either<Failure, T>`), `dio`, `socket_io_client`, `youtube_player` v4 (Android/iOS/Web), `hive` (5 Box đệm & Bookmarks Offline), `cached_network_image`, `shimmer`, `flutter_secure_storage`.

@@ -135,7 +135,7 @@ export function extractThumbnail(item) {
   return match ? publicUrl(match[1]) : undefined;
 }
 
-async function importRss({ url, category, publisher, domain, region, game, matches, resolveRegion }) {
+async function importRss({ url, category, publisher, domain, region, game, matches, resolveRegion }, notify) {
   const parser = new Parser({
     timeout: 12000,
     headers: { 'User-Agent': 'ArenaHub/1.0 (+https://arenahub.local)' },
@@ -169,7 +169,7 @@ async function importRss({ url, category, publisher, domain, region, game, match
     const tags = detectTags(category, detectedGame, combinedText);
     const id = 'rss-' + createHash('sha256').update(sourceUrl).digest('hex').slice(0, 24);
     const publishedAt = new Date(item.isoDate || item.pubDate);
-    await saveArticle({
+    const article = {
       id,
       publishedAt: Number.isNaN(+publishedAt) ? new Date() : publishedAt,
       sourceUrl,
@@ -183,7 +183,9 @@ async function importRss({ url, category, publisher, domain, region, game, match
       thumbnailUrl: extractThumbnail(item),
       contentHtml,
       readingTimeMinutes: Math.max(1, Math.ceil(wordCount / 200))
-    });
+    };
+    const inserted = await saveArticle(article);
+    if (inserted && notify) await notify(article);
     if (++saved >= 25) break;
   }
 }
@@ -328,7 +330,7 @@ async function importPandaScore(token, publish) {
   }
 }
 
-export function scheduleImports(publish) {
+export function scheduleImports(publish, notifyArticle) {
   const customFeeds = [
     { category: 'Football', region: 'INTL', game: 'Football', url: process.env.FOOTBALL_RSS_URL },
     { category: 'Esports', region: 'INTL', url: process.env.ESPORTS_RSS_URL },
@@ -340,7 +342,7 @@ export function scheduleImports(publish) {
   const extra = customFeeds.filter(({ url }) => !defaults.some((feed) => feed.url === url));
   const jobs = [
     ...[...defaults, ...extra].map((feed) =>
-      [`RSS ${feed.publisher || 'ngoài'} (${feed.category}/${feed.region || 'ALL'})`, () => importRss(feed), 900_000]),
+      [`RSS ${feed.publisher || 'ngoài'} (${feed.category}/${feed.region || 'ALL'})`, () => importRss(feed, notifyArticle), 900_000]),
   ];
   const token = process.env.FOOTBALL_DATA_TOKEN;
   if (token) jobs.unshift(['Football-data', () => importMatches(token, publish), 60_000]);

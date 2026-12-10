@@ -49,7 +49,7 @@ class AppSettingsEntity {
   final bool onboardingDone;
   final List<String> favoriteSports;
   final List<String> favoriteTeams;
-  final String appThemeMode; // 'dark' | 'light' | 'system'
+  final String appThemeMode; // 'dark' | 'light'
   final String readerThemeMode; // 'light' | 'sepia' | 'dark'
   final double readerFontSize;
 
@@ -60,13 +60,12 @@ class AppSettingsEntity {
     String? appThemeMode,
     String? readerThemeMode,
     double? readerFontSize,
-  }) =>
-      AppSettingsEntity(
-        onboardingDone: onboardingDone ?? this.onboardingDone,
-        favoriteSports: favoriteSports ?? this.favoriteSports,
-        favoriteTeams: favoriteTeams ?? this.favoriteTeams,
-        appThemeMode: appThemeMode ?? this.appThemeMode,
-        readerThemeMode: readerThemeMode ?? this.readerThemeMode,
-        readerFontSize: readerFontSize ?? this.readerFontSize,
-      );
+  }) => AppSettingsEntity(
+    onboardingDone: onboardingDone ?? this.onboardingDone,
+    favoriteSports: favoriteSports ?? this.favoriteSports,
+    favoriteTeams: favoriteTeams ?? this.favoriteTeams,
+    appThemeMode: appThemeMode ?? this.appThemeMode,
+    readerThemeMode: readerThemeMode ?? this.readerThemeMode,
+    readerFontSize: readerFontSize ?? this.readerFontSize,
+  );
 }

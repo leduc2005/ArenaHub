@@ -2,7 +2,7 @@ import pg from 'pg';
 import { readFile } from 'node:fs/promises';
 import { matchTimeline, mergeMatchDetails } from './match-events.js';
 
-export const ARCHIVE_START_DATE = '2026-08-01';
+export const ARCHIVE_START_DATE = `${new Date().getUTCFullYear()}-01-01`;
 
 export function currentSeasonRange(now = new Date()) {
   const startYear = now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
@@ -48,9 +48,11 @@ export async function saveArticle(article) {
     ? 'DO UPDATE SET title = EXCLUDED.title, summary = EXCLUDED.summary, tags = EXCLUDED.tags, details = EXCLUDED.details'
     : `DO UPDATE SET title = EXCLUDED.title, summary = EXCLUDED.summary, category = EXCLUDED.category,
        tags = EXCLUDED.tags, details = EXCLUDED.details`;
-  await db.query(`INSERT INTO articles (id, category, title, summary, tags, published_at, simulated, details)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) ${conflict}`,
+  const { rows } = await db.query(`INSERT INTO articles (id, category, title, summary, tags, published_at, simulated, details)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) ${conflict}
+    RETURNING (xmax = 0) AS inserted`,
     [id, category, title, summary, tags, publishedAt, simulated, details]);
+  return rows[0]?.inserted === true;
 }
 
 export async function listArticles({ demo, category = '', region = '', game = '', search = '', tags = [], page = 1 }) {
@@ -178,6 +180,15 @@ export async function getMatch(id, demo = false) {
     [id, demo]
   );
   return unpackMatch(rows[0]);
+}
+
+export async function listTeamMatches(teamId, limit = 80) {
+  const { rows } = await db.query(`SELECT ${matchColumns} FROM matches
+    WHERE visible AND NOT simulated
+      AND (details->'homeTeam'->>'id' = $1 OR details->'awayTeam'->>'id' = $1)
+    ORDER BY start_time DESC, id
+    LIMIT $2`, [teamId, limit]);
+  return rows.map(unpackMatch);
 }
 
 export async function listMatchComments(matchId) {

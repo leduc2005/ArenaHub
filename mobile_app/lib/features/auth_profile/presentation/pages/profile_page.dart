@@ -20,7 +20,6 @@ class ProfilePage extends StatelessWidget {
 
     final themeLabel = switch (auth.appThemeMode) {
       'dark' => 'Tối',
-      'system' => 'Hệ thống',
       _ => 'Sáng',
     };
 
@@ -35,8 +34,9 @@ class ProfilePage extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 26,
-                    backgroundColor:
-                        Theme.of(context).colorScheme.secondaryContainer,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .secondaryContainer,
                     child: Icon(
                       user == null ? Icons.person_outline : Icons.person,
                       color: Theme.of(context).colorScheme.primary,
@@ -48,7 +48,9 @@ class ProfilePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          user == null ? 'Chế độ Khách (Guest)' : user.displayName,
+                          user == null
+                              ? 'Chế độ Khách (Guest)'
+                              : user.displayName,
                           style: titleStyle,
                         ),
                         const SizedBox(height: 2),
@@ -76,6 +78,36 @@ class ProfilePage extends StatelessWidget {
                   ),
                 ),
               ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Panel(
+          onTap: () => context.push('/notification-settings'),
+          child: Row(
+            children: [
+              Icon(
+                Icons.notifications_active_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Theo dõi & thông báo',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Đội, giải đấu, bàn thắng, highlight và tin nóng',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right),
             ],
           ),
         ),
@@ -109,7 +141,10 @@ class ProfilePage extends StatelessWidget {
                       auth.favoriteTeams.isEmpty
                           ? 'Chọn đội bóng / Esports bạn theo dõi'
                           : auth.favoriteTeams.join(' · '),
-                      style: TextStyle(color: mutedColor(context), fontSize: 13),
+                      style: TextStyle(
+                        color: mutedColor(context),
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -119,7 +154,10 @@ class ProfilePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        Text('Bài báo đã lưu Offline (${news.bookmarks.length})', style: titleStyle),
+        Text(
+          'Bài báo đã lưu Offline (${news.bookmarks.length})',
+          style: titleStyle,
+        ),
         const SizedBox(height: 10),
         if (news.bookmarks.isEmpty)
           const EmptyPanel(
@@ -153,12 +191,11 @@ class ProfilePage extends StatelessWidget {
         const SizedBox(height: 10),
         Panel(
           child: Chips(
-            labels: const ['Sáng', 'Tối', 'Hệ thống'],
+            labels: const ['Sáng', 'Tối'],
             value: themeLabel,
             onChanged: (value) {
               final mode = switch (value) {
                 'Tối' => 'dark',
-                'Hệ thống' => 'system',
                 _ => 'light',
               };
               auth.setAppThemeMode(mode);

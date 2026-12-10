@@ -17,7 +17,7 @@ async function request(path, options = {}, status = 200) {
 const health = await request('/health');
 assert.equal(health.database, 'postgresql');
 assert.equal(health.simulatorEnabled, false);
-assert.equal(health.seasonRange.minDate, '2026-08-01');
+assert.equal(health.seasonRange.minDate, '2026-01-01');
 
 // Team suggestions search (DB real clubs + curated Football/VN/Esports)
 const livTeams = await request('/teams?q=liv');

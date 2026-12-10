@@ -30,7 +30,7 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
     _autoRefresh = Timer.periodic(const Duration(seconds: 45), (_) {
       if (!mounted) return;
       final provider = context.read<MatchProvider>();
-      if (provider.isTodaySingleDay && !provider.loading) {
+      if (!provider.loading) {
         unawaited(provider.loadMatches(silent: true));
       }
     });
@@ -42,56 +42,55 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
     super.dispose();
   }
 
-  Future<void> _pickDateRange(MatchProvider provider) async {
+  Future<void> _pickDate(MatchProvider provider) async {
     final firstDate = archiveStartDate;
     final lastDate = currentSeasonEndDate();
-    final initialStart = provider.dateFrom.isBefore(firstDate)
+    final initialDate = provider.selectedDate.isBefore(firstDate)
         ? firstDate
-        : provider.dateFrom;
-    final initialEnd =
-        provider.dateTo.isAfter(lastDate) ? lastDate : provider.dateTo;
+        : provider.selectedDate.isAfter(lastDate)
+        ? lastDate
+        : provider.selectedDate;
 
-    final picked = await showDateRangePicker(
+    final picked = await showDatePicker(
       context: context,
       locale: const Locale('vi'),
       firstDate: firstDate,
       lastDate: lastDate,
-      initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
-      helpText: 'Chọn khoảng ngày thi đấu (tối đa 31 ngày)',
-      saveText: 'Xem lịch',
+      initialDate: initialDate,
+      helpText: 'Chọn ngày thi đấu',
+      confirmText: 'Xem lịch',
       cancelText: 'Hủy',
     );
     if (picked == null || !mounted) return;
-    final warning = provider.selectDateRange(picked);
-    if (warning != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(warning)));
-    }
+    provider.selectDate(picked);
   }
 
   Widget _buildMatchTile(MatchEntity match, MatchProvider provider) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: MatchScoreCard(
-          match: match,
-          onTap: () async {
-            await context.push(
-              '/match/${Uri.encodeComponent(match.id)}',
-              extra: match,
-            );
-            if (mounted) unawaited(provider.loadMatches(silent: true));
-          },
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 10),
+    child: MatchScoreCard(
+      match: match,
+      onTap: () async {
+        await context.push(
+          '/match/${Uri.encodeComponent(match.id)}',
+          extra: match,
+        );
+        if (mounted) unawaited(provider.loadMatches(silent: true));
+      },
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<MatchProvider>();
     final leagues = provider.availableLeagues;
     final activeLeague = provider.activeLeague;
-    final isMultiDay = provider.isMultiDay;
     final singleGroups = provider.groupedMatches;
-    final multiGroups = provider.groupedByDayAndLeague;
-    final hasAny = isMultiDay ? multiGroups.isNotEmpty : singleGroups.isNotEmpty;
+    final hasAny = singleGroups.isNotEmpty;
+    final selected = provider.selectedDate;
+    final quickDates = List.generate(
+      7,
+      (index) => selected.add(Duration(days: index - 3)),
+    );
 
     return RefreshIndicator(
       onRefresh: () => provider.loadMatches(),
@@ -107,12 +106,27 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
                   : provider.error!,
               onRetry: () => provider.loadMatches(),
             ),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => context.push('/standings'),
+              icon: const Icon(Icons.leaderboard_rounded),
+              label: const Text('Bảng xếp hạng & Đội bóng'),
+            ),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
+              IconButton.filledTonal(
+                tooltip: 'Ngày trước',
+                onPressed: provider.selectPreviousDay,
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.tonalIcon(
-                  onPressed: () => _pickDateRange(provider),
-                  icon: const Icon(Icons.date_range_rounded, size: 20),
+                  onPressed: () => _pickDate(provider),
+                  icon: const Icon(Icons.calendar_month_rounded, size: 20),
                   label: Text(
                     provider.dateRangeLabel,
                     overflow: TextOverflow.ellipsis,
@@ -120,13 +134,62 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
                   ),
                 ),
               ),
-              if (!provider.isTodaySingleDay) ...[
-                const SizedBox(width: 8),
-                OutlinedButton(
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Ngày sau',
+                onPressed: provider.selectNextDay,
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 64,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: quickDates.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final date = quickDates[index];
+                final active =
+                    date.year == selected.year &&
+                    date.month == selected.month &&
+                    date.day == selected.day;
+                return ChoiceChip(
+                  selected: active,
+                  onSelected: (_) => provider.selectDate(date),
+                  label: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        date.weekday == DateTime.sunday
+                            ? 'CN'
+                            : 'T${date.weekday + 1}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      Text(
+                        '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  provider.loadedRangeLabel,
+                  style: TextStyle(color: mutedColor(context), fontSize: 12),
+                ),
+              ),
+              if (!provider.isTodaySingleDay)
+                TextButton(
                   onPressed: provider.resetToToday,
                   child: const Text('Hôm nay'),
                 ),
-              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -182,53 +245,19 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
             ),
           if (!hasAny && !provider.loading && provider.error == null)
             const EmptyPanel(
-              'Không có trận đấu phù hợp trong khoảng ngày đã chọn.',
+              'Không có trận đấu phù hợp trong ngày đã chọn.',
               icon: Icons.scoreboard_outlined,
             ),
-          if (isMultiDay)
-            for (final dayEntry in multiGroups.entries) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today_rounded,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatViDayHeader(dayEntry.key),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ],
-                ),
+          for (final entry in singleGroups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                entry.key,
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              for (final leagueEntry in dayEntry.value.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 8),
-                  child: Text(
-                    leagueEntry.key,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: mutedColor(context),
-                        ),
-                  ),
-                ),
-                for (final match in leagueEntry.value)
-                  _buildMatchTile(match, provider),
-              ],
-            ]
-          else
-            for (final entry in singleGroups.entries) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  entry.key,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              for (final match in entry.value) _buildMatchTile(match, provider),
-            ],
+            ),
+            for (final match in entry.value) _buildMatchTile(match, provider),
+          ],
         ],
       ),
     );
