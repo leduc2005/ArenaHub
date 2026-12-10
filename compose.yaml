@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: arenahub
+      POSTGRES_USER: arena
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arenahub-local-dev}
+    volumes:
+      - arena_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U arena -d arenahub"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  api:
+    build: ./backend
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-3000}:3000"
+    environment:
+      PGHOST: db
+      PGDATABASE: arenahub
+      PGUSER: arena
+      PGPASSWORD: ${POSTGRES_PASSWORD:-arenahub-local-dev}
+      JWT_SECRET: ${JWT_SECRET:-}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-true}
+      FOOTBALL_DATA_TOKEN: ${FOOTBALL_DATA_TOKEN:-}
+      OPENLIGA_ENABLED: ${OPENLIGA_ENABLED:-true}
+      VN_NEWS_ENABLED: ${VN_NEWS_ENABLED:-true}
+      FOOTBALL_RSS_URL: ${FOOTBALL_RSS_URL:-}
+      ESPORTS_RSS_URL: ${ESPORTS_RSS_URL:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080,http://127.0.0.1:8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+  web-preview:
+    profiles: ["preview"]
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ./mobile_app/build/web:/usr/share/nginx/html:ro
+      - ./preview.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  arena_pg_data:

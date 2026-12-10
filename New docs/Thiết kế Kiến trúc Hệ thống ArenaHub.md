@@ -11,7 +11,7 @@
 6. Luồng Bình luận trong Bài báo & Xác thực JWT (Sequence)
 7. Luồng Live Match Giả lập Thời gian thực (Sequence)
 8. Máy trạng thái vòng đời ứng dụng (Lifecycle State Machine)
-9. Mô hình dữ liệu (MongoDB + Hive)
+9. Mô hình dữ liệu (PostgreSQL 17 + Hive)
 10. Hợp đồng API $\leftrightarrow$ Màn hình (API Contract Map)
 11. Chiến lược xử lý lỗi, Bảo mật & Kiểm thử
 12. Bảng quyết định kiến trúc (ADR) & Câu hỏi bảo vệ dự kiến
@@ -36,7 +36,7 @@ flowchart LR
         SOCK["Socket.io Server<br/>Live Match Gateway"]
         AGG["News, Video & Match Aggregator<br/>node-cron"]
         SIM["Live Match Simulator<br/>Mô phỏng trận đấu trực tiếp"]
-        DB[("MongoDB Atlas")]
+        DB[("PostgreSQL 17")]
         API <--> DB
         SOCK <--> DB
         AGG --> DB
@@ -72,8 +72,8 @@ flowchart TB
     MW --> R["routes/<br/>auth, news, videos, matches, users"]
     R --> C["controllers/<br/>Validate input, gọi service, trả JSON"]
     C --> S["services/<br/>AuthService, NewsService, CommentService, VideoService, MatchService"]
-    S --> M["models/ (Mongoose)<br/>User, Article, ArticleComment, VideoHighlight, Match"]
-    M --> DB[("MongoDB")]
+    S --> M["db.js / schema.sql (pg)<br/>users, articles, article_comments, highlights, matches, match_comments"]
+    M --> DB[("PostgreSQL 17")]
 
     subgraph BG["Background Services"]
         CRON["aggregator.service<br/>Cập nhật tin tức RSS, Video Highlight & Lịch đấu"] --> M
@@ -197,7 +197,7 @@ sequenceDiagram
     participant P as ArticleDetailProvider
     participant A as AuthProvider
     participant API as Backend /api/v1/news/:id/comments
-    participant DB as MongoDB
+    participant DB as PostgreSQL 17
 
     U->>UI: Mở bài báo & cuộn xuống cuối bài
     UI->>P: loadArticleAndComments(articleId)
@@ -236,7 +236,7 @@ sequenceDiagram
     participant P as LiveMatchProvider
     participant S as Socket.io Server
     participant SIM as LiveMatchSimulator (Backend)
-    participant DB as MongoDB
+    participant DB as PostgreSQL 17
 
     U->>UI: Chạm vào trận đấu đang LIVE
     UI->>P: openMatch(matchId)
@@ -281,7 +281,7 @@ stateDiagram-v2
 
 ---
 
-## 9. Mô hình Dữ liệu (MongoDB & Hive)
+## 9. Mô hình Dữ liệu (PostgreSQL 17 & Hive)
 
 ```mermaid
 erDiagram
@@ -290,7 +290,7 @@ erDiagram
     MATCH ||--o| VIDEO_HIGHLIGHT : "có video highlight"
 
     USER {
-        ObjectId _id PK
+        uuid id PK
         string email UK
         string passwordHash
         string displayName
@@ -316,9 +316,9 @@ erDiagram
     }
 
     ARTICLE_COMMENT {
-        ObjectId _id PK
+        uuid id PK
         string articleId FK
-        ObjectId userId FK
+        uuid userId FK
         string userName
         string userAvatar
         string content
@@ -430,11 +430,11 @@ flowchart LR
 
 | Rủi ro bảo mật | Giải pháp kỹ thuật trong ArenaHub |
 | :--- | :--- |
-| **Lộ mật khẩu người dùng** | Băm mật khẩu một chiều bằng `bcryptjs` (salt rounds = 10) trước khi lưu vào MongoDB; tuyệt đối không trả trường `passwordHash` trong JSON response. |
+| **Lộ mật khẩu người dùng** | Băm mật khẩu một chiều bằng `bcryptjs` (salt rounds = 10) trước khi lưu vào PostgreSQL; tuyệt đối không trả trường `password_hash` trong JSON response. |
 | **Giả mạo danh tính khi bình luận bài báo** | Endpoint `POST /api/v1/news/:id/comments` bắt buộc đi qua middleware `authGuard` kiểm tra chữ ký JWT; server tự trích xuất `userId` và `userName` từ payload của token thay vì tin tưởng dữ liệu do client gửi lên. |
 | **Spam bình luận & Brute-force đăng nhập** | Tích hợp `express-rate-limit` giới hạn tần suất gửi bình luận (tối đa 5 bình luận/phút/user) và giới hạn số lần thử đăng nhập. |
 | **Tấn công XSS qua nội dung HTML bài báo & bình luận** | Backend lọc sạch thẻ `<script>`, `<iframe>` độc hại trong `contentHtml` từ RSS và giới hạn bình luận $\le 300\text{ ký tự}$ (chỉ lưu văn bản thuần). |
-| **Lộ khóa API bên thứ ba** | Toàn bộ khóa kết nối MongoDB Atlas, JWT Secret và API bên ngoài được lưu trong biến môi trường `.env` trên Backend (đã đưa vào `.gitignore`), tuyệt đối không nhúng cứng vào mã nguồn Flutter. |
+| **Lộ khóa API bên thứ ba** | Toàn bộ thông số kết nối PostgreSQL, JWT Secret và API bên ngoài được lưu trong biến môi trường `.env` trên Backend (đã đưa vào `.gitignore`), tuyệt đối không nhúng cứng vào mã nguồn Flutter. |
 
 ---
 

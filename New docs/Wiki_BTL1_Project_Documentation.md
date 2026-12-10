@@ -23,7 +23,7 @@
   * **Tiếng Việt:** *"Nhịp đập Thể thao & Esports – Tin nóng, Video Highlight, Tỷ số trực tiếp & Thảo luận trong một chạm"*
   * **Tiếng Anh:** *"The Pulse of Sports & Esports – News, Highlights, Live Scores & Community in One Touch"*
 * **Lĩnh vực ứng dụng:** Tin tức Thể thao & Esports, Xem Video Highlight, Tra cứu Lịch thi đấu – Kết quả Tỷ số và Tường thuật Trận đấu Trực tiếp.
-* **Nền tảng phát triển:** Ứng dụng di động đa nền tảng (**Flutter** cho Android/iOS) kết hợp hệ thống Backend (**Node.js, Express, MongoDB, Socket.io**).
+* **Nền tảng phát triển:** Ứng dụng di động đa nền tảng (**Flutter** cho Android/iOS/Web) kết hợp hệ thống Backend (**Node.js, Express, PostgreSQL 17, Socket.io**).
 
 ### 1.2. Bối cảnh & Vấn đề Thực tiễn (Problem Statement)
 Hiện nay, cộng đồng người hâm mộ **Bóng đá châu Âu** (Champions League, Ngoại hạng Anh) và **Thể thao điện tử – Esports** (League of Legends: LCK, Worlds) tại Việt Nam đang gặp phải 4 bất cập lớn khi theo dõi thông tin hàng ngày:
@@ -272,7 +272,7 @@ flowchart TD
     TriggerChoice -- "Tự động mỗi 15 giây" --> SimLoop["Backend Live Match Simulator tự động tăng phút thi đấu<br/>& sinh sự kiện ngẫu nhiên có trọng số"]
     TriggerChoice -- "Bấm nút 'Kích hoạt sự kiện mẫu' (Khi Demo)" --> ManualSim["Gọi POST /api/v1/matches/:id/simulate-event<br/>để tạo ngay Bàn thắng / Sự kiện mới"]
     
-    SimLoop & ManualSim --> EmitSocket["Server cập nhật MongoDB & phát sự kiện<br/>match_live_updated xuống phòng match:<matchId>"]
+    SimLoop & ManualSim --> EmitSocket["Server cập nhật PostgreSQL 17 & phát sự kiện<br/>match_live_updated xuống phòng match:<matchId>"]
     EmitSocket --> UpdateUI["Ứng dụng nhận sự kiện thời gian thực:<br/>1. Nháy sáng bảng tỷ số mới (600ms)<br/>2. Chèn sự kiện mới (Bàn thắng/Thẻ phạt/Baron) lên đầu Tab Diễn biến<br/>3. Cập nhật thanh tỷ lệ trên Tab Thống kê"]
     UpdateUI --> LeaveScreen["Người dùng bấm Back thoát màn hình -> Gửi leave_match_room"]
 ```
@@ -307,7 +307,7 @@ flowchart LR
         SOCK["Socket.io Server<br/>Room: match:<id>"]
         SIM["Live Match Simulator<br/>Mô phỏng diễn biến trực tiếp"]
         AGG["RSS, Video & Match Aggregator<br/>node-cron"]
-        DB[("MongoDB Atlas<br/>User, Article, Comment, Video, Match")]
+        DB[("PostgreSQL 17<br/>users, articles, article_comments, highlights, matches, match_comments")]
         API <--> DB
         SOCK <--> DB
         SIM --> DB
@@ -358,7 +358,7 @@ Backend Node.js/Express được phân tầng rõ ràng (`routes` $\rightarrow$ 
 | Nhóm chức năng | Thư viện / Công nghệ | Vai trò cụ thể trong dự án ArenaHub |
 | :--- | :--- | :--- |
 | **Runtime & Web Framework** | **Node.js & Express.js** | Xây dựng hệ thống RESTful API (`/api/v1/auth`, `/api/v1/news`, `/api/v1/videos`, `/api/v1/matches`). |
-| **Cơ sở Dữ liệu Chính** | **MongoDB Atlas & Mongoose** | Lưu trữ 5 Collection cốt lõi: `users`, `articles`, `article_comments`, `video_highlights` và `matches` (kèm mảng `timelineEvents` và `stats`). |
+| **Cơ sở Dữ liệu Chính** | **PostgreSQL 17 & `pg` (`node-postgres`)** | Lưu trữ 6 bảng cốt lõi: `users`, `articles`, `article_comments`, `highlights`, `matches` (kèm cột `details` JSONB cho `events` và `stats`) và `match_comments`. |
 | **Truyền thông Thời gian thực** | `socket.io` | Quản lý kết nối WebSocket theo từng phòng trận đấu (`match:<matchId>`) và phát sự kiện `match_live_updated`. |
 | **Bảo mật & Xác thực** | `jsonwebtoken` (JWT), `bcryptjs` | Mã hóa mật khẩu người dùng, cấp phát và xác thực JWT Token khi người dùng đăng nhập và gửi bình luận bài báo. |
 | **Thu thập & Giả lập Dữ liệu** | `node-cron`, `rss-parser`, `LiveMatchSimulator` | Tự động đồng bộ tin tức/video và vận hành bộ giả lập trận đấu trực tiếp theo thời gian thực. |
