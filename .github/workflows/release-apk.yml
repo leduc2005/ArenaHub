@@ -1,0 +1,94 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+      api_base_url:
+        description: 'Optional API_BASE_URL override (leave blank for default Android emulator 10.0.2.2:3000)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Android SDK Platform 37 and Build-Tools 37
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter packages & run tests
+        working-directory: mobile_app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Build Android Release APK
+        working-directory: mobile_app
+        env:
+          API_BASE_URL_OVERRIDE: ${{ inputs.api_base_url }}
+        run: |
+          if [ -n "$API_BASE_URL_OVERRIDE" ]; then
+            flutter build apk --release --dart-define="API_BASE_URL=${API_BASE_URL_OVERRIDE}"
+          else
+            flutter build apk --release
+          fi
+
+      - name: Prepare Release Artifacts
+        id: release_meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+          else
+            TAG_NAME="${INPUT_TAG:-v1.0.0}"
+          fi
+          APK_NAME="ArenaHub-${TAG_NAME}-release.apk"
+          cp mobile_app/build/app/outputs/flutter-apk/app-release.apk "${APK_NAME}"
+          sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.release_meta.outputs.tag }}
+          APK_NAME: ${{ steps.release_meta.outputs.apk }}
+        run: |
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" "${APK_NAME}" "${APK_NAME}.sha256" --clobber
+          else
+            gh release create "${TAG_NAME}" "${APK_NAME}" "${APK_NAME}.sha256" \
+              --title "ArenaHub ${TAG_NAME}" \
+              --notes "Bản phát hành Android APK cho ArenaHub (${TAG_NAME}). Xem hướng dẫn cài đặt và sử dụng trong README.md."
+          fi

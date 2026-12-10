@@ -18,6 +18,7 @@ node_modules/
 .packages
 build/
 .env
+google-services.json
 
 # Logs
 *.log

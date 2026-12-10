@@ -25,17 +25,21 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   @override
   AppSettingsEntity loadSettings() {
     final box = _hive.appStateBox;
+    final storedTheme = box.get('appThemeMode', defaultValue: 'light');
     return AppSettingsEntity(
       onboardingDone: box.get('onboardingDone', defaultValue: false) == true,
-      favoriteSports:
-          List<String>.from(box.get('favoriteSports') as List? ?? const []),
-      favoriteTeams:
-          List<String>.from(box.get('favoriteTeams') as List? ?? const []),
-      appThemeMode: box.get('appThemeMode', defaultValue: 'light') as String,
+      favoriteSports: List<String>.from(
+        box.get('favoriteSports') as List? ?? const [],
+      ),
+      favoriteTeams: List<String>.from(
+        box.get('favoriteTeams') as List? ?? const [],
+      ),
+      // Migrate the removed "system" option (and unknown legacy values) to light.
+      appThemeMode: storedTheme == 'dark' ? 'dark' : 'light',
       readerThemeMode:
           box.get('readerThemeMode', defaultValue: 'light') as String,
-      readerFontSize:
-          (box.get('readerFontSize', defaultValue: 18.0) as num).toDouble(),
+      readerFontSize: (box.get('readerFontSize', defaultValue: 18.0) as num)
+          .toDouble(),
     );
   }
 

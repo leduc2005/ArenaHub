@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,8 @@ import 'features/auth_profile/presentation/providers/auth_provider.dart';
 import 'features/highlights/presentation/providers/highlight_provider.dart';
 import 'features/match_center/presentation/providers/match_provider.dart';
 import 'features/news/presentation/providers/news_provider.dart';
+import 'features/notifications/data/local_notification_service.dart';
+import 'features/notifications/presentation/providers/notification_provider.dart';
 import 'injection_container.dart';
 
 Future<void> main() async {
@@ -21,6 +25,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => sl<NewsProvider>()),
         ChangeNotifierProvider(create: (_) => sl<HighlightProvider>()),
         ChangeNotifierProvider(create: (_) => sl<MatchProvider>()),
+        ChangeNotifierProvider(create: (_) => sl<NotificationProvider>()),
       ],
       child: const ArenaHubApp(),
     ),
@@ -36,9 +41,24 @@ class ArenaHubApp extends StatefulWidget {
 
 class _ArenaHubAppState extends State<ArenaHubApp> {
   late final GoRouter _router = createAppRouter();
+  StreamSubscription<String>? _notificationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationSubscription = sl<LocalNotificationService>().openedRoutes
+        .listen(_router.go);
+    final pendingRoute = sl<LocalNotificationService>().takePendingRoute();
+    if (pendingRoute != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _router.go(pendingRoute),
+      );
+    }
+  }
 
   @override
   void dispose() {
+    _notificationSubscription?.cancel();
     _router.dispose();
     super.dispose();
   }

@@ -17,7 +17,31 @@ async function request(path, options = {}, status = 200) {
 const health = await request('/health');
 assert.equal(health.database, 'postgresql');
 assert.equal(typeof health.simulatorEnabled, 'boolean');
-assert.equal(health.seasonRange.minDate, '2026-08-01');
+assert.equal(health.seasonRange.minDate, `${new Date().getUTCFullYear()}-01-01`);
+
+// Competitions & Standings (ESPN)
+const comps = await request('/competitions');
+assert.ok(Array.isArray(comps.items) && comps.items.some((c) => c.slug === 'eng.1'));
+const standings = await request('/standings?league=eng.1');
+assert.ok(Array.isArray(standings.items) && standings.items.length > 0);
+
+// Push subscription register & cleanup
+const fakeToken = `smoke-fcm-token-${randomUUID()}`;
+const subRes = await request('/push-subscriptions', {
+  method: 'PUT',
+  body: JSON.stringify({
+    token: fakeToken,
+    teams: [{ id: '359', name: 'Arsenal' }],
+    leagues: [{ slug: 'eng.1', name: 'Premier League' }],
+    reminderMinutes: 30
+  })
+});
+assert.equal(subRes.registered, true);
+const delRes = await fetch(`${base}/api/v1/push-subscriptions/${encodeURIComponent(fakeToken)}`, {
+  method: 'DELETE',
+  signal: AbortSignal.timeout(10000)
+});
+assert.equal(delRes.status, 204);
 
 // Team suggestions search (DB real clubs + curated Football/VN/Esports)
 const livTeams = await request('/teams?q=liv');

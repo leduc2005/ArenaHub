@@ -5,6 +5,7 @@ import { isValidHighlightTitle } from '../src/highlights.js';
 import { matchTimeline, mergeMatchDetails } from '../src/match-events.js';
 import { nextSimulatedState } from '../src/match-simulator.js';
 import { decodeEntities, detectGame, extractThumbnail } from '../src/sources.js';
+import { normalizeStandings } from '../src/standings.js';
 
 const fixture = { status: 'UPCOMING', phase: 'TIMED', homeScore: null, awayScore: null };
 const record = (previous, snapshot, time) => ({
@@ -73,9 +74,33 @@ test('HTML entity decoder, game classifier, highlight filter and dynamic season 
   assert.equal(extractThumbnail({ content: '<img src="https://cdn.vtv.vn/photo.jpg" />' }), 'https://cdn.vtv.vn/photo.jpg');
 
   const dec2026 = currentSeasonRange(new Date('2026-12-02T00:00:00Z'));
-  assert.equal(dec2026.minDate, '2026-08-01');
+  assert.equal(dec2026.minDate, '2026-01-01');
   assert.equal(dec2026.maxDate, '2027-06-30');
   const aug2027 = currentSeasonRange(new Date('2027-08-15T00:00:00Z'));
-  assert.equal(aug2027.minDate, '2026-08-01');
+  assert.equal(aug2027.minDate, '2026-01-01');
   assert.equal(aug2027.maxDate, '2028-06-30');
+});
+
+test('ESPN standings are normalized for the mobile table and team navigation', () => {
+  const table = normalizeStandings({
+    children: [{
+      name: '2026-27 Premier League',
+      standings: {
+        seasonDisplayName: '2026-27 Premier League',
+        entries: [{
+          team: { id: '359', displayName: 'Arsenal', abbreviation: 'ARS', logos: [{ href: 'crest.png' }] },
+          stats: [
+            { name: 'rank', value: 1 }, { name: 'gamesPlayed', value: 14 },
+            { name: 'wins', value: 9 }, { name: 'ties', value: 4 },
+            { name: 'losses', value: 1 }, { name: 'pointDifferential', value: 10 },
+            { name: 'points', value: 31 }
+          ]
+        }]
+      }
+    }]
+  }, { slug: 'eng.1', name: 'Premier League', code: 'PL' });
+  assert.equal(table.items.length, 1);
+  assert.equal(table.items[0].teamId, '359');
+  assert.equal(table.items[0].points, 31);
+  assert.equal(table.items[0].goalDifference, 10);
 });

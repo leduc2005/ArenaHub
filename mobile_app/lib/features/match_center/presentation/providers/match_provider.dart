@@ -7,20 +7,22 @@ import '../../domain/repositories/match_repository.dart';
 import '../../domain/usecases/match_usecases.dart';
 
 class MatchProvider extends ChangeNotifier {
-  MatchProvider({
-    required this.repository,
-    required this.getMatchesUseCase,
-  }) {
+  MatchProvider({required this.repository, required this.getMatchesUseCase}) {
     final today = arenaTodayDate();
-    _dateFrom = today;
-    _dateTo = today;
+    _selectedDate = today;
+    _setWindowAround(today);
   }
 
   final MatchRepository repository;
   final GetMatchesUseCase getMatchesUseCase;
 
   static const sportLabels = ['Tất cả', 'Bóng đá', 'Esports'];
-  static const esportsGameLabels = ['Tất cả game', 'LMHT', 'Valorant', 'Liên Quân'];
+  static const esportsGameLabels = [
+    'Tất cả game',
+    'LMHT',
+    'Valorant',
+    'Liên Quân',
+  ];
   static const statusMap = {
     'Tất cả': '',
     'Đang diễn ra': 'LIVE',
@@ -30,10 +32,12 @@ class MatchProvider extends ChangeNotifier {
 
   late DateTime _dateFrom;
   late DateTime _dateTo;
+  late DateTime _selectedDate;
   String _sport = sportLabels[0];
   String _game = esportsGameLabels[0];
   String _status = statusMap.keys.first;
   String _league = 'Tất cả giải đấu';
+  bool _rollingWindow = true;
   List<MatchEntity> _allMatches = const [];
   bool _loading = false;
   bool _offline = false;
@@ -42,6 +46,8 @@ class MatchProvider extends ChangeNotifier {
 
   DateTime get dateFrom => _dateFrom;
   DateTime get dateTo => _dateTo;
+  DateTime get selectedDate => _selectedDate;
+  bool get isRollingWindow => _rollingWindow;
   DateTimeRange get dateRange => DateTimeRange(start: _dateFrom, end: _dateTo);
   bool get isMultiDay =>
       _dateFrom.year != _dateTo.year ||
@@ -50,23 +56,19 @@ class MatchProvider extends ChangeNotifier {
 
   bool get isTodaySingleDay {
     final today = arenaTodayDate();
-    return !isMultiDay &&
-        _dateFrom.year == today.year &&
-        _dateFrom.month == today.month &&
-        _dateFrom.day == today.day;
+    return _sameDay(_selectedDate, today);
   }
 
   String get dateRangeLabel {
-    final today = arenaTodayDate();
     if (isTodaySingleDay) {
-      return 'Hôm nay · ${formatShortViDate(_dateFrom)}';
+      return 'Hôm nay · ${formatShortViDate(_selectedDate)}';
     }
-    if (!isMultiDay) {
-      return formatShortViDate(_dateFrom, includeYear: _dateFrom.year != today.year);
-    }
-    final showYear = _dateFrom.year != _dateTo.year || _dateFrom.year != today.year;
-    return '${formatShortViDate(_dateFrom, includeYear: showYear)} – ${formatShortViDate(_dateTo, includeYear: showYear)}';
+    return formatViDayHeader(formatIsoDate(_selectedDate));
   }
+
+  String get loadedRangeLabel =>
+      'Đã tải ${formatShortViDate(_dateFrom, includeYear: true)} – '
+      '${formatShortViDate(_dateTo, includeYear: true)}';
 
   String get sport => _sport;
   String get game => _game;
@@ -92,7 +94,11 @@ class MatchProvider extends ChangeNotifier {
           }
         : '';
     final statusCode = statusMap[_status] ?? '';
+    final selectedKey = formatIsoDate(_selectedDate);
     return _allMatches.where((m) {
+      if (arenaDateKey(m.startTime?.toIso8601String()) != selectedKey) {
+        return false;
+      }
       if (sportCode.isNotEmpty && m.sportType != sportCode) return false;
       if (gameCode.isNotEmpty && m.game != gameCode) return false;
       if (statusCode.isNotEmpty && m.status != statusCode) return false;
@@ -101,13 +107,12 @@ class MatchProvider extends ChangeNotifier {
   }
 
   List<String> get availableLeagues => [
-        'Tất cả giải đấu',
-        ...{for (final m in filteredMatches) m.league},
-      ];
+    'Tất cả giải đấu',
+    ...{for (final m in filteredMatches) m.league},
+  ];
 
-  String get activeLeague => availableLeagues.contains(_league)
-      ? _league
-      : availableLeagues.first;
+  String get activeLeague =>
+      availableLeagues.contains(_league) ? _league : availableLeagues.first;
 
   List<MatchEntity> get leagueFilteredMatches {
     final currentLeague = activeLeague;
@@ -123,51 +128,57 @@ class MatchProvider extends ChangeNotifier {
     return groups;
   }
 
-  Map<String, Map<String, List<MatchEntity>>> get groupedByDayAndLeague {
-    final byDay = <String, Map<String, List<MatchEntity>>>{};
-    final sorted = [...leagueFilteredMatches]
-      ..sort((a, b) {
-        final ka = arenaDateKey(a.startTime?.toIso8601String());
-        final kb = arenaDateKey(b.startTime?.toIso8601String());
-        final dayCmp = ka.compareTo(kb);
-        if (dayCmp != 0) return dayCmp;
-        if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
-        return (a.startTime?.millisecondsSinceEpoch ?? 0)
-            .compareTo(b.startTime?.millisecondsSinceEpoch ?? 0);
-      });
-    for (final match in sorted) {
-      final dayKey = arenaDateKey(match.startTime?.toIso8601String());
-      final dayMap = byDay.putIfAbsent(dayKey, () => {});
-      dayMap.putIfAbsent(match.league, () => []).add(match);
-    }
-    return byDay;
-  }
-
   bool get hasOpenLigaData =>
       _allMatches.any((match) => match.source == 'OpenLigaDB');
 
-  String? selectDateRange(DateTimeRange range) {
-    final start = DateTime(range.start.year, range.start.month, range.start.day);
-    final end = DateTime(range.end.year, range.end.month, range.end.day);
-    final days = end.difference(start).inDays + 1;
-    if (days > 31) {
-      return 'Vui lòng chọn khoảng thời gian tối đa 31 ngày.';
-    }
-    _dateFrom = start;
-    _dateTo = end;
+  void selectDate(DateTime value) {
+    final normalized = DateTime(value.year, value.month, value.day);
+    final earliest = archiveStartDate;
+    final latest = currentSeasonEndDate(normalized);
+    final date = normalized.isBefore(earliest)
+        ? earliest
+        : normalized.isAfter(latest)
+        ? latest
+        : normalized;
+    final alreadyLoaded = !date.isBefore(_dateFrom) && !date.isAfter(_dateTo);
+    _selectedDate = date;
+    _rollingWindow = _sameDay(date, arenaTodayDate());
     _league = 'Tất cả giải đấu';
-    loadMatches();
-    return null;
+    if (alreadyLoaded) {
+      notifyListeners();
+    } else {
+      _setWindowAround(date);
+      loadMatches();
+    }
   }
 
+  void selectPreviousDay() =>
+      selectDate(_selectedDate.subtract(const Duration(days: 1)));
+
+  void selectNextDay() =>
+      selectDate(_selectedDate.add(const Duration(days: 1)));
+
   void resetToToday() {
+    _rollingWindow = true;
     final today = arenaTodayDate();
-    _dateFrom = today;
-    _dateTo = today;
+    _selectedDate = today;
+    _setWindowAround(today);
     _status = statusMap.keys.first;
     _league = 'Tất cả giải đấu';
     loadMatches();
   }
+
+  void _setWindowAround(DateTime center) {
+    final earliest = archiveStartDate;
+    final latest = currentSeasonEndDate(center);
+    final requestedFrom = center.subtract(const Duration(days: 30));
+    final requestedTo = center.add(const Duration(days: 30));
+    _dateFrom = requestedFrom.isBefore(earliest) ? earliest : requestedFrom;
+    _dateTo = requestedTo.isAfter(latest) ? latest : requestedTo;
+  }
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   void selectSport(String value) {
     _sport = value;
@@ -193,6 +204,11 @@ class MatchProvider extends ChangeNotifier {
   }
 
   Future<void> loadMatches({bool silent = false}) async {
+    if (_rollingWindow) {
+      final today = arenaTodayDate();
+      _selectedDate = today;
+      _setWindowAround(today);
+    }
     final run = ++_sequence;
     final fromStr = formatIsoDate(_dateFrom);
     final toStr = formatIsoDate(_dateTo);

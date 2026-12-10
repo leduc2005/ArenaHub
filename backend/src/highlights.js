@@ -58,16 +58,20 @@ const formatHighlight = (video) => ({
 
 async function saveVideo(id, title, category, game, league, channel, publishedAt) {
   const cleanTitle = decodeEntities(title || '').trim();
-  if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id) || !cleanTitle || !Number.isFinite(+new Date(publishedAt))) return;
-  await db.query(`INSERT INTO highlights (youtube_id, title, category, game, league, channel, published_at)
+  if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id) || !cleanTitle || !Number.isFinite(+new Date(publishedAt))) return null;
+  const { rows } = await db.query(`INSERT INTO highlights (youtube_id, title, category, game, league, channel, published_at)
     VALUES ($1,$2,$3,$4,$5,$6,$7)
     ON CONFLICT (youtube_id) DO UPDATE SET
       title = EXCLUDED.title,
       category = EXCLUDED.category,
       game = EXCLUDED.game,
       league = EXCLUDED.league,
-      channel = EXCLUDED.channel`,
+      channel = EXCLUDED.channel
+    RETURNING (xmax = 0) AS inserted`,
   [id, cleanTitle.slice(0, 240), category, game, league, channel, publishedAt]);
+  return rows[0]?.inserted ? {
+    videoId: id, title: cleanTitle.slice(0, 240), category, game, league, channel, publishedAt
+  } : null;
 }
 
 export async function seedHighlights() {
@@ -94,7 +98,7 @@ export async function seedHighlights() {
   }
 }
 
-export function scheduleHighlights() {
+export function scheduleHighlights(notifyHighlight) {
   for (const [index, [channelId, category, game, league, channel]] of channels.entries()) {
     let failures = 0;
     async function sync() {
@@ -104,7 +108,8 @@ export function scheduleHighlights() {
         for (const item of feed.items) {
           if (!isValidHighlightTitle(item.title, category)) continue;
           const id = item['yt:videoId'] ?? item.id?.replace(/^yt:video:/, '');
-          await saveVideo(id, item.title, category, game, league, channel, item.isoDate ?? item.pubDate);
+          const video = await saveVideo(id, item.title, category, game, league, channel, item.isoDate ?? item.pubDate);
+          if (video && notifyHighlight) await notifyHighlight(video);
         }
         failures = 0;
       } catch (error) {

@@ -41,18 +41,14 @@ class AuthProvider extends ChangeNotifier {
   double get readerFontSize => _settings.readerFontSize;
 
   ThemeMode get themeMode => switch (_settings.appThemeMode) {
-        'dark' => ThemeMode.dark,
-        'system' => ThemeMode.system,
-        _ => ThemeMode.light,
-      };
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.light,
+  };
 
   Future<void> initialize() async {
     _settings = repository.loadSettings();
     final result = await restoreSessionUseCase(const NoParams());
-    result.fold(
-      (_) {},
-      (restoredUser) => _user = restoredUser,
-    );
+    result.fold((_) {}, (restoredUser) => _user = restoredUser);
     _initialized = true;
     notifyListeners();
   }
@@ -112,18 +108,17 @@ class AuthProvider extends ChangeNotifier {
       ),
     );
     String? errorMsg;
-    result.fold(
-      (failure) => errorMsg = failure.message,
-      (updatedUser) {
-        if (updatedUser != null) _user = updatedUser;
-      },
-    );
+    result.fold((failure) => errorMsg = failure.message, (updatedUser) {
+      if (updatedUser != null) _user = updatedUser;
+    });
     notifyListeners();
     return errorMsg;
   }
 
   Future<void> setAppThemeMode(String mode) async {
-    _settings = _settings.copyWith(appThemeMode: mode);
+    _settings = _settings.copyWith(
+      appThemeMode: mode == 'dark' ? 'dark' : 'light',
+    );
     await repository.saveSettings(_settings);
     notifyListeners();
   }

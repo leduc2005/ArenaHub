@@ -2,6 +2,11 @@ import { saveMatch } from './db.js';
 
 // Real football leagues not covered by OpenLigaDB (zero API key required)
 const espnLeagues = [
+  // These three are also covered by OpenLigaDB. ESPN remains an independent
+  // fallback so schedules keep updating when OpenLigaDB is unavailable.
+  ['eng.1', 'Premier League', 'PL'],
+  ['ger.1', 'Bundesliga', 'BL1'],
+  ['uefa.champions', 'UEFA Champions League', 'CL'],
   ['esp.1', 'LaLiga', 'PD'],
   ['ita.1', 'Serie A', 'SA'],
   ['fra.1', 'Ligue 1', 'FL1'],
@@ -67,9 +72,10 @@ function buildEvents(competition, teamById) {
   return items.length ? { espn: items.reverse() } : {};
 }
 
-async function syncEspnLeague(slug, leagueName, leagueCode, publish) {
+async function syncEspnLeague(slug, leagueName, leagueCode, publish, year) {
+  const query = year ? `?dates=${year}&limit=1000` : '';
   const response = await fetch(
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`,
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard${query}`,
     {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15000)
@@ -102,11 +108,13 @@ async function syncEspnLeague(slug, leagueName, leagueCode, publish) {
       sourceUpdatedAt: new Date().toISOString(),
       liveEstimated: false,
       homeTeam: {
+        id: String(home.team?.id ?? ''),
         name: home.team?.shortDisplayName || home.team?.displayName || 'Chưa xác định',
         code: teamCode(home.team?.abbreviation, home.team?.shortDisplayName),
         logoUrl: home.team?.logo || undefined,
       },
       awayTeam: {
+        id: String(away.team?.id ?? ''),
         name: away.team?.shortDisplayName || away.team?.displayName || 'Chưa xác định',
         code: teamCode(away.team?.abbreviation, away.team?.shortDisplayName),
         logoUrl: away.team?.logo || undefined,
@@ -116,7 +124,7 @@ async function syncEspnLeague(slug, leagueName, leagueCode, publish) {
       awayScore: parseScore(away.score, status),
       eventFeeds: buildEvents(competition, teamById),
     });
-    if (match) publish(match);
+    if (match && publish) publish(match);
   }
 }
 
@@ -135,5 +143,28 @@ export function scheduleEspnLeagues(publish) {
       setTimeout(refresh, Math.min(600_000, 90_000 * 2 ** Math.min(failures, 3))).unref();
     };
     setTimeout(refresh, 1500 + index * 1200).unref();
+
+    // Keep a complete calendar archive as well as the fast live scoreboard.
+    // ESPN accepts a calendar year and returns finished + scheduled fixtures.
+    let archiveFailures = 0;
+    const refreshArchive = async () => {
+      try {
+        const year = new Date().getUTCFullYear();
+        await syncEspnLeague(slug, leagueName, leagueCode, null, year);
+        await syncEspnLeague(slug, leagueName, leagueCode, null, year + 1);
+        archiveFailures = 0;
+      } catch (error) {
+        archiveFailures++;
+        console.warn(`ESPN archive (${leagueName}): ${error.message}`);
+      }
+      const normalDelay = 12 * 60 * 60_000;
+      const retryDelay = Math.min(
+        normalDelay,
+        5 * 60_000 * 2 ** Math.min(archiveFailures, 4),
+      );
+      setTimeout(refreshArchive, archiveFailures ? retryDelay : normalDelay)
+        .unref();
+    };
+    setTimeout(refreshArchive, 5000 + index * 10_000).unref();
   }
 }

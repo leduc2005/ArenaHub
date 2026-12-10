@@ -9,7 +9,7 @@ import { Server } from 'socket.io';
 import {
   ARCHIVE_START_DATE, currentSeasonRange,
   db, migrate, publicUser, listArticles, getArticle, listMatches, getMatch,
-  listMatchComments, addMatchComment, listTeamSuggestions
+  listMatchComments, addMatchComment, listTeamSuggestions, listTeamMatches
 } from './db.js';
 import { dayKey, seedDemoArticles } from './demo.js';
 import { scheduleImports } from './sources.js';
@@ -17,8 +17,16 @@ import { scheduleOpenLeagues } from './open-league.js';
 import { scheduleEspnLeagues } from './espn-leagues.js';
 import { getHighlight, listHighlights, scheduleHighlights, seedHighlights } from './highlights.js';
 import { scheduleSimulator, seedDemoMatches, simulateMatchEvent } from './match-simulator.js';
+import {
+  supportedCompetitions, getStandings, getTeamProfile
+} from './standings.js';
+import {
+  notifyArticle, notifyHighlight, notifyMatch, removePushSubscription,
+  savePushSubscription
+} from './push-notifications.js';
 
 const demo = process.env.DEMO_MODE !== 'false';
+const port = Number(process.env.PORT ?? 3000);
 const simulatorEnabled = process.env.SIMULATOR_ENABLED === 'true';
 const secret = process.env.JWT_SECRET || (demo ? randomBytes(48).toString('hex') : '');
 if (secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.');
@@ -85,6 +93,23 @@ api.get('/teams', async (req, res) => {
   const q = text(req.query.q).slice(0, 60);
   res.json({ items: await listTeamSuggestions(q) });
 });
+api.get('/competitions', (_req, res) => {
+  res.json({ items: supportedCompetitions });
+});
+api.get('/standings', async (req, res) => {
+  const league = text(req.query.league);
+  const result = await getStandings(league);
+  if (!result) return fail(res, 400, 'Giải đấu không được hỗ trợ.');
+  res.json(result);
+});
+api.get('/teams/:id/profile', async (req, res) => {
+  const league = text(req.query.league);
+  const id = text(req.params.id);
+  if (!id || id.length > 20) return fail(res, 400, 'Đội bóng không hợp lệ.');
+  const profile = await getTeamProfile({ league, teamId: id, listTeamMatches });
+  if (!profile) return fail(res, 404, 'Không tìm thấy thông tin đội bóng.');
+  res.json(profile);
+});
 api.post('/auth/register', accounts, async (req, res) => {
   const email = text(req.body?.email).toLowerCase();
   const displayName = text(req.body?.displayName);
@@ -117,6 +142,18 @@ api.put('/users/me/preferences', requireUser, async (req, res) => {
     favorite_teams = coalesce($3, favorite_teams) WHERE id = $1 RETURNING ${publicUser}`,
   [req.user.id, preferences(req.body?.favoriteSports), preferences(req.body?.favoriteTeams)]);
   res.json(rows[0]);
+});
+
+api.put('/push-subscriptions', async (req, res) => {
+  const result = await savePushSubscription(req.body);
+  if (!result) return fail(res, 400, 'Mã thiết bị không hợp lệ.');
+  res.json(result);
+});
+api.delete('/push-subscriptions/:token', async (req, res) => {
+  const token = text(req.params.token);
+  if (token.length > 4096) return fail(res, 400, 'Mã thiết bị không hợp lệ.');
+  await removePushSubscription(token);
+  res.status(204).end();
 });
 
 api.get('/news', async (req, res) => {
@@ -185,11 +222,11 @@ api.get('/matches', async (req, res) => {
   }
   const seasonRange = currentSeasonRange();
   if (dateFrom < ARCHIVE_START_DATE) {
-    return fail(res, 400, `Lịch sử trận đấu bắt đầu từ mùa giải hiện tại (${ARCHIVE_START_DATE}).`);
+    return fail(res, 400, `Lịch sử trận đấu bắt đầu từ đầu năm hiện tại (${ARCHIVE_START_DATE}).`);
   }
   const daysSpan = Math.round((endDayMs - startMs) / 86400000) + 1;
-  if (daysSpan > 31) {
-    return fail(res, 400, 'Khoảng thời gian tối đa cho mỗi lần tra cứu là 31 ngày.');
+  if (daysSpan > 61) {
+    return fail(res, 400, 'Khoảng thời gian tối đa cho mỗi lần tra cứu là 61 ngày.');
   }
   const source = text(req.query.source);
   if (!['', 'all', 'internet', 'demo'].includes(source)) {
@@ -216,7 +253,10 @@ api.get('/matches/:id', async (req, res) => {
   if (!match) return fail(res, 404, 'Không tìm thấy trận đấu.');
   res.json(match);
 });
-const publish = (match) => io.to(`match:${match.id}`).emit('match_live_updated', match);
+const publish = (match) => {
+  io.to(`match:${match.id}`).emit('match_live_updated', match);
+  notifyMatch(match).catch((error) => console.warn(`Push trận đấu: ${error.message}`));
+};
 
 api.post('/matches/:id/simulate-event', limit(30), async (req, res) => {
   if (!simulatorEnabled) return fail(res, 404, 'Chế độ giả lập trận đấu đang tắt.');
@@ -306,12 +346,12 @@ io.on('connection', (socket) => {
   });
 });
 
-scheduleImports(publish);
+scheduleImports(publish, notifyArticle);
 scheduleOpenLeagues(publish);
 scheduleEspnLeagues(publish);
-scheduleHighlights();
+scheduleHighlights(notifyHighlight);
 if (simulatorEnabled) scheduleSimulator(publish);
-server.listen(3000, '0.0.0.0', () => console.log('ArenaHub API listening on :3000'));
+server.listen(port, '0.0.0.0', () => console.log(`ArenaHub API listening on :${port}`));
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => io.close(async () => { await db.end(); process.exit(0); }));
 }
