@@ -41,10 +41,19 @@ class NewsProvider extends ChangeNotifier {
   bool get offline => _offline;
   String? get error => _error;
 
-  List<ArticleEntity> get heroArticles =>
-      _selectedCategory == 'Tất cả' && _selectedRegion == regionLabels.first
-          ? _items.where((item) => item.featured).take(3).toList()
-          : const [];
+  List<ArticleEntity> get heroArticles {
+    if (_selectedCategory != 'Tất cả' ||
+        _selectedRegion != regionLabels.first) {
+      return const [];
+    }
+    final featured = _items.where((item) => item.featured).take(3).toList();
+    if (featured.isNotEmpty) return featured;
+    final withThumb = _items
+        .where((item) => (item.thumbnailUrl ?? '').trim().isNotEmpty)
+        .take(3)
+        .toList();
+    return withThumb.isNotEmpty ? withThumb : _items.take(3).toList();
+  }
 
   bool isBookmarked(String articleId) => repository.isBookmarked(articleId);
 

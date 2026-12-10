@@ -51,13 +51,18 @@ class MatchScoreCard extends StatelessWidget {
           Row(
             children: [
               CategoryLabel(match.sportType, game: match.game),
-              const Spacer(),
-              Text(
-                statusText,
-                style: TextStyle(
-                  color: live ? colors.primary : mutedColor(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  statusText,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: live ? colors.primary : mutedColor(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
@@ -120,37 +125,42 @@ class _TeamColumn extends StatelessWidget {
   final bool highlight;
 
   @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: team.logoUrl != null && team.logoUrl!.isNotEmpty
-                ? ArenaImage(team.logoUrl, logo: true)
-                : CircleAvatar(
-                    backgroundColor: const Color(0xFF334155),
-                    child: Text(
-                      team.code,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
+  Widget build(BuildContext context) {
+    final monogram = CircleAvatar(
+      backgroundColor: const Color(0xFF334155),
+      child: Text(
+        team.code,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: 12,
+        ),
+      ),
+    );
+    return Column(
+      children: [
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: team.logoUrl != null && team.logoUrl!.isNotEmpty
+              ? ArenaImage(team.logoUrl, logo: true, fallback: monogram)
+              : monogram,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          team.name,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: highlight ? FontWeight.w900 : FontWeight.w700,
+            fontSize: 13,
+            color: highlight ? Theme.of(context).colorScheme.primary : null,
           ),
-          const SizedBox(height: 6),
-          Text(
-            team.name,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: highlight ? FontWeight.w900 : FontWeight.w700,
-              fontSize: 13,
-              color: highlight ? Theme.of(context).colorScheme.primary : null,
-            ),
-          ),
-        ],
-      );
+        ),
+      ],
+    );
+  }
 }

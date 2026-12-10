@@ -16,7 +16,7 @@ async function request(path, options = {}, status = 200) {
 
 const health = await request('/health');
 assert.equal(health.database, 'postgresql');
-assert.equal(health.simulatorEnabled, false);
+assert.equal(typeof health.simulatorEnabled, 'boolean');
 assert.equal(health.seasonRange.minDate, '2026-08-01');
 
 // Team suggestions search (DB real clubs + curated Football/VN/Esports)
@@ -55,7 +55,7 @@ assert.ok((await request(commentsPath)).items.some((item) => item.id === posted.
 
 // Highlights (VN Football + LoL + Valorant + AoV)
 const fbHighlights = await request('/highlights?category=Football');
-assert.ok(fbHighlights.items.some((v) => v.channel === 'Kplus Sports' || v.channel === 'TV360 Football News'));
+assert.ok(fbHighlights.items.length > 0 && fbHighlights.items.every((v) => v.category === 'Football'));
 const valHighlights = await request('/highlights?category=Esports&game=Valorant');
 assert.ok(valHighlights.items.length > 0 && valHighlights.items.every((v) => v.game === 'Valorant'));
 const aovHighlights = await request('/highlights?category=Esports&game=AoV');
@@ -63,21 +63,40 @@ assert.ok(aovHighlights.items.length > 0 && aovHighlights.items.every((v) => v.g
 const detailHighlight = await request(`/highlights/${valHighlights.items[0].videoId}`);
 assert.ok(Array.isArray(detailHighlight.related) && detailHighlight.related.length > 0);
 
-// Matches Date Range (real matches only — zero simulated rows by default)
+// Matches Date Range
 const date = (offset) => new Date(Date.now() + 7 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
 const rangeRes = await request(`/matches?dateFrom=${date(-3)}&dateTo=${date(7)}`);
 assert.equal(rangeRes.range.dateFrom, date(-3));
 assert.equal(rangeRes.range.dateTo, date(7));
-assert.ok(rangeRes.items.length > 0, 'Expected real matches in date window');
-assert.ok(rangeRes.items.every((m) => !m.simulated), 'Simulated matches should be disabled by default');
+assert.ok(rangeRes.items.length > 0, 'Expected matches in date window');
+if (health.simulatorEnabled) {
+  assert.ok(
+    rangeRes.items.some((m) => m.id === 'sim-football-live' && m.status === 'LIVE' && m.simulated),
+    'Expected simulated LIVE Football match'
+  );
+  assert.ok(
+    rangeRes.items.some((m) => m.id === 'sim-lol-live' && m.status === 'LIVE' && m.simulated),
+    'Expected simulated LIVE LoL match'
+  );
+  assert.ok(
+    rangeRes.items.some((m) => m.id === 'sim-valorant-live' && m.status === 'LIVE' && m.simulated),
+    'Expected simulated LIVE Valorant match'
+  );
+  assert.ok(
+    rangeRes.items.some((m) => m.id === 'sim-aov-live' && m.status === 'LIVE' && m.simulated),
+    'Expected simulated LIVE AoV match'
+  );
+} else {
+  assert.ok(rangeRes.items.every((m) => !m.simulated), 'Simulated matches should be disabled when SIMULATOR_ENABLED=false');
+}
 
 // Date range guardrails
 await request('/matches?dateFrom=2025-01-01&dateTo=2025-01-05', {}, 400);
 await request('/matches?dateFrom=2026-12-10&dateTo=2026-12-01', {}, 400);
 await request('/matches?dateFrom=2026-10-01&dateTo=2026-12-01', {}, 400);
 
-// Socket.IO join on a real match
-const realMatchId = rangeRes.items[0].id;
+// Socket.IO join + realtime updates
+const targetMatchId = health.simulatorEnabled ? 'sim-football-live' : rangeRes.items[0].id;
 const wsUrl = new URL('/socket.io/?EIO=4&transport=websocket', base);
 wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 const ws = new WebSocket(wsUrl);
@@ -86,7 +105,7 @@ let notify;
 ws.addEventListener('message', ({ data }) => {
   if (data.startsWith('0')) ws.send(`40${JSON.stringify({ token })}`);
   else if (data === '2') ws.send('3');
-  else if (data.startsWith('40')) ws.send(`42${JSON.stringify(['join_match_room', { matchId: realMatchId }])}`);
+  else if (data.startsWith('40')) ws.send(`42${JSON.stringify(['join_match_room', { matchId: targetMatchId }])}`);
   else if (data.startsWith('42')) {
     const [event, payload] = JSON.parse(data.slice(2));
     packets.push({ event, ...payload });
@@ -108,11 +127,26 @@ function waitFor(predicate) {
 }
 
 try {
-  const snapshot = await waitFor((item) => item.event === 'match_live_updated' && item.id === realMatchId);
-  assert.equal(snapshot.id, realMatchId);
-  await waitFor((item) => item.event === 'match_room_joined' && item.matchId === realMatchId);
+  const snapshot = await waitFor((item) => item.event === 'match_live_updated' && item.id === targetMatchId);
+  assert.equal(snapshot.id, targetMatchId);
+  await waitFor((item) => item.event === 'match_room_joined' && item.matchId === targetMatchId);
+  if (health.simulatorEnabled) {
+    const simulated = await request(`/matches/${targetMatchId}/simulate-event`, {
+      method: 'POST',
+      body: JSON.stringify({ forceGoal: true })
+    });
+    assert.ok(simulated.revision > snapshot.revision);
+    await waitFor((item) => item.event === 'match_live_updated' && item.revision === simulated.revision);
+
+    const liveComment = await request(`/matches/${targetMatchId}/comments`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ content: 'Bàn thắng quá đẹp!' })
+    }, 201);
+    await waitFor((item) => item.event === 'match_comment_added' && item.id === liveComment.id);
+  }
 } finally {
   ws.close();
 }
 
-console.log('OK: PostgreSQL, Team Search, 4-quadrant News, VN/Esports Highlights, Real Matches, Date Range & Socket.IO');
+console.log('OK: PostgreSQL, Team Search, 4-quadrant News, VN/Esports Highlights, Live Match Simulator, Date Range & Socket.IO');

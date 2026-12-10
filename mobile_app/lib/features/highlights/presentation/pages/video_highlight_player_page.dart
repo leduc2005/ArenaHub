@@ -99,7 +99,10 @@ class _VideoHighlightPlayerPageState extends State<VideoHighlightPlayerPage> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: YoutubePlayer(controller: _controller),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: YoutubePlayer(controller: _controller),
+              ),
             ),
             const SizedBox(height: 16),
             if (video != null) ...[
@@ -108,12 +111,16 @@ class _VideoHighlightPlayerPageState extends State<VideoHighlightPlayerPage> {
                   CategoryLabel(video.category, game: video.game),
                   const SizedBox(width: 8),
                   if (video.league.isNotEmpty)
-                    Text(
-                      video.league,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        video.league,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                 ],

@@ -182,15 +182,17 @@ class ArenaImage extends StatelessWidget {
     super.key,
     this.esports = false,
     this.logo = false,
+    this.fallback,
   });
 
   final String? url;
   final bool esports;
   final bool logo;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
-    final fallback = DecoratedBox(
+    final defaultFallback = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -208,31 +210,69 @@ class ArenaImage extends StatelessWidget {
         ),
       ),
     );
+    final resolvedFallback = fallback ?? defaultFallback;
 
     final src = url?.trim();
-    if (src == null || src.isEmpty) return fallback;
+    if (src == null || src.isEmpty) return resolvedFallback;
     if (src.toLowerCase().endsWith('.svg')) {
       return SvgPicture.network(
         src,
         fit: BoxFit.contain,
-        placeholderBuilder: (_) => fallback,
-        errorBuilder: (_, _, _) => fallback,
+        placeholderBuilder: (_) => resolvedFallback,
+        errorBuilder: (_, _, _) => resolvedFallback,
       );
     }
     if (kIsWeb) {
       return Image.network(
         src,
         fit: logo ? BoxFit.contain : BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
+        loadingBuilder: (_, child, progress) {
+          if (progress == null) return child;
+          return resolvedFallback;
+        },
+        errorBuilder: (_, _, _) => resolvedFallback,
       );
     }
     return CachedNetworkImage(
       imageUrl: src,
       fit: logo ? BoxFit.contain : BoxFit.cover,
-      placeholder: (_, _) => fallback,
-      errorWidget: (_, _, _) => fallback,
+      placeholder: (_, _) => resolvedFallback,
+      errorWidget: (_, _, _) => resolvedFallback,
     );
   }
+}
+
+class HorizontalChipBar extends StatelessWidget {
+  const HorizontalChipBar({
+    super.key,
+    required this.labels,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> labels;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Colors.white, Colors.white, Colors.transparent],
+          stops: [0.0, 0.9, 1.0],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(right: 28),
+          child: Chips(
+            labels: labels,
+            value: value,
+            onChanged: onChanged,
+          ),
+        ),
+      );
 }
 
 class Chips extends StatelessWidget {

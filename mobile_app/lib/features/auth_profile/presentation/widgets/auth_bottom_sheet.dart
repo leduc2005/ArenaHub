@@ -6,6 +6,7 @@ import '../providers/auth_provider.dart';
 Future<void> showAuthBottomSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => const _AuthForm(),
@@ -113,6 +114,7 @@ class _AuthFormState extends State<_AuthForm> {
                         : 'Đăng nhập',
               ),
             ),
+            const SizedBox(height: 10),
             TextButton(
               onPressed: pending
                   ? null

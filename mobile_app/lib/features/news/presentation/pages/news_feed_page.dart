@@ -70,8 +70,8 @@ class _NewsFeedPageState extends State<NewsFeedPage> {
             LayoutBuilder(
               builder: (context, constraints) => SizedBox(
                 height: constraints.maxWidth * 9 / 16 +
-                    MediaQuery.textScalerOf(context).scale(92) +
-                    14,
+                    MediaQuery.textScalerOf(context).scale(104) +
+                    18,
                 child: PageView(
                   controller: _carousel,
                   onPageChanged: (value) => setState(() => _heroIndex = value),
@@ -124,14 +124,11 @@ class _NewsFeedPageState extends State<NewsFeedPage> {
           ),
           if (news.selectedCategory == 'Esports') ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Chips(
-                labels: NewsProvider.esportsGameLabels,
-                value: news.selectedGame,
-                onChanged: (value) =>
-                    unawaited(news.selectGame(value, favoriteTeams: teams)),
-              ),
+            Chips(
+              labels: NewsProvider.esportsGameLabels,
+              value: news.selectedGame,
+              onChanged: (value) =>
+                  unawaited(news.selectGame(value, favoriteTeams: teams)),
             ),
           ],
           if (news.selectedCategory != 'Đội yêu thích') ...[
@@ -202,7 +199,9 @@ class _HeroNewsCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 16 / 9,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
                 child: ArenaImage(
                   article.thumbnailUrl,
                   esports: article.category == 'Esports',

@@ -57,7 +57,7 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
       firstDate: firstDate,
       lastDate: lastDate,
       initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
-      helpText: 'Chọn khoảng ngày thi đấu (tối đa 31 ngày)',
+      helpText: 'Chọn ngày (tối đa 31 ngày)',
       saveText: 'Xem lịch',
       cancelText: 'Hủy',
     );
@@ -137,13 +137,10 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
           ),
           if (provider.sport == 'Esports') ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Chips(
-                labels: MatchProvider.esportsGameLabels,
-                value: provider.game,
-                onChanged: provider.selectGame,
-              ),
+            Chips(
+              labels: MatchProvider.esportsGameLabels,
+              value: provider.game,
+              onChanged: provider.selectGame,
             ),
           ],
           const SizedBox(height: 8),

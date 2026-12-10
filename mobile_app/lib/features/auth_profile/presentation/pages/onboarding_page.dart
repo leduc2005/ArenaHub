@@ -167,62 +167,86 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (final (id, label, icon, color) in [
-                    (
-                      'Football',
-                      'Bóng đá',
-                      Icons.sports_soccer,
-                      colors.primary,
-                    ),
-                    (
-                      'Esports',
-                      'Esports · LMHT · Val · LQ',
-                      Icons.sports_esports_outlined,
-                      AppColors.indigo,
-                    ),
-                  ])
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: id == 'Football' ? 10 : 0,
-                        ),
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: _sports.contains(id)
-                                  ? color
-                                  : mutedColor(context),
-                              width: _sports.contains(id) ? 2 : 1,
-                            ),
-                            foregroundColor:
-                                _sports.contains(id) ? color : null,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (id, label, subtitle, icon, color) in [
+                      (
+                        'Football',
+                        'Bóng đá',
+                        'Quốc tế · Việt Nam',
+                        Icons.sports_soccer,
+                        colors.primary,
+                      ),
+                      (
+                        'Esports',
+                        'Esports',
+                        'LMHT · Val · LQ',
+                        Icons.sports_esports_outlined,
+                        AppColors.indigo,
+                      ),
+                    ])
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: id == 'Football' ? 10 : 0,
                           ),
-                          onPressed: () => setState(() {
-                            if (!_sports.add(id)) _sports.remove(id);
-                          }),
-                          child: Column(
-                            children: [
-                              Icon(icon, size: 30),
-                              const SizedBox(height: 8),
-                              Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: _sports.contains(id)
+                                    ? color
+                                    : mutedColor(context),
+                                width: _sports.contains(id) ? 2 : 1,
                               ),
-                            ],
+                              foregroundColor:
+                                  _sports.contains(id) ? color : null,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => setState(() {
+                              if (!_sports.add(id)) _sports.remove(id);
+                            }),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(icon, size: 30),
+                                const SizedBox(height: 8),
+                                Text(
+                                  label,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  subtitle,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: _sports.contains(id)
+                                        ? color.withValues(alpha: 0.85)
+                                        : mutedColor(context),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 24),
               Row(
@@ -272,7 +296,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 },
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Tìm CLB bóng đá hoặc đội Esports…',
+                  hintText: 'Tìm CLB hoặc đội Esports…',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: hasQuery
                       ? IconButton(

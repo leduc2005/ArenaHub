@@ -85,7 +85,7 @@ class ProfilePage extends StatelessWidget {
             await context.push('/preferences');
             if (!context.mounted) return;
             final updatedTeams = context.read<AuthProvider>().favoriteTeams;
-            if (news.selectedCategory == 'Dành cho tôi') {
+            if (news.selectedCategory == 'Đội yêu thích') {
               await news.loadNews(favoriteTeams: updatedTeams);
             }
           },

@@ -48,24 +48,18 @@ class _VideoHighlightsPageState extends State<VideoHighlightsPage> {
           ),
           if (provider.category == 'Esports') ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Chips(
-                labels: HighlightProvider.esportsGameLabels,
-                value: provider.game,
-                onChanged: (value) => unawaited(provider.selectGame(value)),
-              ),
+            Chips(
+              labels: HighlightProvider.esportsGameLabels,
+              value: provider.game,
+              onChanged: (value) => unawaited(provider.selectGame(value)),
             ),
           ],
           if (provider.leagues.isNotEmpty) ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Chips(
-                labels: [HighlightProvider.allLabel, ...provider.leagues],
-                value: provider.league,
-                onChanged: (value) => unawaited(provider.selectLeague(value)),
-              ),
+            HorizontalChipBar(
+              labels: [HighlightProvider.allLabel, ...provider.leagues],
+              value: provider.league,
+              onChanged: (value) => unawaited(provider.selectLeague(value)),
             ),
           ],
           const SizedBox(height: 14),
