@@ -211,9 +211,16 @@ class _MatchCenterPageState extends State<MatchCenterPage> {
           ],
           const SizedBox(height: 8),
           Chips(
-            labels: MatchProvider.statusMap.keys.toList(),
+            labels: [
+              for (final entry in MatchProvider.statusMap.entries)
+                if (entry.value.isNotEmpty) entry.key,
+            ],
             value: provider.status,
-            onChanged: provider.selectStatus,
+            onChanged: (status) => provider.selectStatus(
+              status == provider.status
+                  ? MatchProvider.statusMap.keys.first
+                  : status,
+            ),
           ),
           const SizedBox(height: 14),
           Text('Giải đấu', style: Theme.of(context).textTheme.labelLarge),

@@ -218,7 +218,7 @@ class MatchProvider extends ChangeNotifier {
         dateFrom: fromStr,
         dateTo: toStr,
       );
-      _allMatches = cached ?? const [];
+      _allMatches = cached?.where((match) => !match.simulated).toList() ?? const [];
       _loading = true;
     }
     _offline = false;
@@ -236,7 +236,7 @@ class MatchProvider extends ChangeNotifier {
         _error = failure.message;
       },
       (matches) {
-        _allMatches = matches;
+        _allMatches = matches.where((match) => !match.simulated).toList();
         _offline = false;
         _error = null;
       },

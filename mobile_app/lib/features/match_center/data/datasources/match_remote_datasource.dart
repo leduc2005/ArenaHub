@@ -40,6 +40,7 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
     final query = <String, dynamic>{
       'dateFrom': dateFrom,
       'dateTo': dateTo,
+      'source': 'internet',
       if (sportType.isNotEmpty) 'sportType': sportType,
       if (game.isNotEmpty) 'game': game,
       if (status.isNotEmpty) 'status': status,
