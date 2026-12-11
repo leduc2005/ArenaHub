@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v1.0.1)'
+        description: 'Release tag name (e.g. v1.0.2)'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.2'
       api_base_url:
         description: 'Backend API_BASE_URL (defaults to live Render server)'
         required: false
-        default: 'https://arenahub-api-511b.onrender.com'
+        default: 'https://arenahub-api-w8tu.onrender.com'
 
 permissions:
   contents: write
@@ -58,7 +58,7 @@ jobs:
         working-directory: mobile_app
         env:
           API_BASE_URL_OVERRIDE: ${{ inputs.api_base_url }}
-          DEFAULT_API_BASE_URL: https://arenahub-api-511b.onrender.com
+          DEFAULT_API_BASE_URL: https://arenahub-api-w8tu.onrender.com
         run: |
           TARGET_API_URL="${API_BASE_URL_OVERRIDE:-$DEFAULT_API_BASE_URL}"
           echo "Building release APK pointing to: ${TARGET_API_URL}"

@@ -33,16 +33,16 @@
 
 ### Cách 1: Cài nhanh file `.apk` từ GitHub Releases (Dành cho Giảng viên / Người dùng Android — Không cần Docker)
 
-Backend của ArenaHub đã được triển khai sẵn trực tuyến tại **`https://arenahub-api-511b.onrender.com`** ([kiểm tra trạng thái `/api/v1/health`](https://arenahub-api-511b.onrender.com/api/v1/health)). File APK trên GitHub Releases đã cấu hình sẵn kết nối tới server này:
+Backend của ArenaHub đã được triển khai sẵn trực tuyến tại **`https://arenahub-api-w8tu.onrender.com`** ([kiểm tra trạng thái `/api/v1/health`](https://arenahub-api-w8tu.onrender.com/api/v1/health)) kết nối PostgreSQL trên Neon.tech. File APK trên GitHub Releases đã cấu hình sẵn kết nối tới server này:
 
-1. Mở trang **[GitHub Releases](https://github.com/leduc2005/ArenaHub/releases)** và tải file **`ArenaHub-v1.0.1-release.apk`** (hoặc bản mới nhất).
+1. Mở trang **[GitHub Releases](https://github.com/leduc2005/ArenaHub/releases)** và tải file **`ArenaHub-v1.0.2-release.apk`** (hoặc bản mới nhất).
 2. **Cài trên điện thoại Android thật:**
    - Mở file `.apk` vừa tải và cho phép *"Cài đặt ứng dụng không rõ nguồn gốc"* nếu hệ thống hỏi.
    - Mở ứng dụng **ArenaHub** và sử dụng trực tiếp toàn bộ chức năng mà không cần cài Docker hay máy tính.
    - *(Lưu ý: do server sử dụng gói miễn phí của Render nên nếu sau 15 phút không có người dùng, lần mở đầu tiên có thể mất ~20–40 giây để server thức dậy; app đã cấu hình timeout phù hợp.)*
 3. **Cài trên Android Emulator (nếu test trên máy tính):**
    ```powershell
-   adb install -r ArenaHub-v1.0.1-release.apk
+   adb install -r ArenaHub-v1.0.2-release.apk
    adb shell am start -n com.arenahub.arenahub/.MainActivity
    ```
 
@@ -165,7 +165,7 @@ Push-Location mobile_app
 flutter build apk --debug
 
 # Build APK Release trỏ tới Backend Production (HTTPS)
-flutter build apk --release --dart-define=API_BASE_URL=https://arenahub-api-511b.onrender.com
+flutter build apk --release --dart-define=API_BASE_URL=https://arenahub-api-w8tu.onrender.com
 
 # Hoặc build APK Release dùng với Backend Local (Android Emulator 10.0.2.2:3000)
 # flutter build apk --release
