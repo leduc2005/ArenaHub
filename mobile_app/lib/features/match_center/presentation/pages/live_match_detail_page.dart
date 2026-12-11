@@ -148,64 +148,21 @@ class _LiveMatchDetailPageState extends State<LiveMatchDetailPage> {
                                 ],
                               ),
                             ),
-                          if ((match.simulated && match.isLive) ||
-                              (match.highlightVideoId != null &&
-                                  match.highlightVideoId!.isNotEmpty))
+                          if (match.highlightVideoId != null &&
+                              match.highlightVideoId!.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
-                              child: Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  if (match.simulated && match.isLive)
-                                    FilledButton.tonalIcon(
-                                      onPressed: live.simulating
-                                          ? null
-                                          : () async {
-                                              final error = await live
-                                                  .triggerSimulatedEvent();
-                                              if (error != null &&
-                                                  context.mounted) {
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(error),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                      icon: live.simulating
-                                          ? const SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            )
-                                          : const Icon(
-                                              Icons.bolt_rounded,
-                                              size: 18,
-                                            ),
-                                      label: Text(
-                                        live.simulating
-                                            ? 'Đang tạo sự kiện…'
-                                            : 'Kích hoạt sự kiện mẫu',
-                                      ),
-                                    ),
-                                  if (match.highlightVideoId != null &&
-                                      match.highlightVideoId!.isNotEmpty)
-                                    OutlinedButton.icon(
-                                      onPressed: () => context.push(
-                                        '/video/${Uri.encodeComponent(match.highlightVideoId!)}',
-                                      ),
-                                      icon: const Icon(
-                                        Icons.play_circle_outline_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text('Xem Video Highlight'),
-                                    ),
-                                ],
+                              child: Center(
+                                child: OutlinedButton.icon(
+                                  onPressed: () => context.push(
+                                    '/video/${Uri.encodeComponent(match.highlightVideoId!)}',
+                                  ),
+                                  icon: const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Xem Video Highlight'),
+                                ),
                               ),
                             ),
                           const SizedBox(height: 10),

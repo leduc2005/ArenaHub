@@ -43,6 +43,7 @@ if (simulatorEnabled) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const server = createServer(app);
 const origin = (process.env.CORS_ORIGIN || 'http://localhost:8080,http://127.0.0.1:8080')
   .split(',').map((value) => value.trim());

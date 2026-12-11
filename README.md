@@ -18,8 +18,7 @@
 3. **Trung tâm Trận đấu, Tỷ số Realtime & Live Match (`Match Center`):**
    - Đồng bộ lịch thi đấu & kết quả thật cho **7 giải bóng đá lớn**: Premier League, Bundesliga, UEFA Champions League, LaLiga, Serie A, Ligue 1, AFC Champions League (từ **OpenLigaDB** + **ESPN Soccer**, không cần API key; hỗ trợ mở rộng thêm `Football-Data v4` và `PandaScore` cho Esports thật qua `.env`).
    - Thanh chọn ngày trực quan (lướt chip ngày nhanh, nút `<` / `>`, bộ chọn lịch tiếng Việt, tải sẵn ±30 ngày), lọc theo bộ môn, tựa game, trạng thái (**Đang diễn ra / Sắp diễn ra / Kết quả**) và giải đấu.
-   - Tường thuật sự kiện trực tiếp (bàn thắng, thẻ phạt, mục tiêu Esports), thống kê so sánh hai đội, số người đang xem & phòng chat trận đấu realtime qua **Socket.IO**.
-   - Hỗ trợ **Live Match Simulator** (`SIMULATOR_ENABLED=true` ở môi trường dev/demo local) với 4 trận LIVE mẫu (Bóng đá, LMHT, Valorant, Liên Quân) và nút *Kích hoạt sự kiện mẫu* để kiểm thử cập nhật tỷ số tức thời.
+   - Tường thuật sự kiện trực tiếp (bàn thắng, thẻ phạt), thống kê so sánh hai đội, số người đang xem & phòng chat trận đấu realtime qua **Socket.IO** *(mặc định chỉ hiển thị dữ liệu trận đấu thật, không dùng trận giả lập)*.
 4. **Bảng xếp hạng (Standings) & Trang Chi tiết Đội bóng (`Team Detail`):**
    - Tra cứu bảng xếp hạng trực tiếp 7 giải bóng đá (thứ hạng, số trận, thắng/hòa/thua, hiệu số, điểm).
    - Chạm vào tên CLB để xem hồ sơ đội bóng, phong độ và danh sách các trận gần đây / sắp tới.
@@ -32,19 +31,18 @@
 
 ## 📦 Hướng dẫn Cài đặt
 
-### Cách 1: Cài nhanh file `.apk` từ GitHub Releases (Dành cho Android)
+### Cách 1: Cài nhanh file `.apk` từ GitHub Releases (Dành cho Giảng viên / Người dùng Android — Không cần Docker)
 
-1. Mở trang **[GitHub Releases](https://github.com/leduc2005/ArenaHub/releases)** và tải file **`ArenaHub-v1.0.0-release.apk`** (hoặc bản mới nhất).
+Backend của ArenaHub đã được triển khai sẵn trực tuyến tại **`https://arenahub-api-511b.onrender.com`** ([kiểm tra trạng thái `/api/v1/health`](https://arenahub-api-511b.onrender.com/api/v1/health)). File APK trên GitHub Releases đã cấu hình sẵn kết nối tới server này:
+
+1. Mở trang **[GitHub Releases](https://github.com/leduc2005/ArenaHub/releases)** và tải file **`ArenaHub-v1.0.1-release.apk`** (hoặc bản mới nhất).
 2. **Cài trên điện thoại Android thật:**
-   - Copy file `.apk` vào điện thoại, mở file và cho phép *"Cài đặt ứng dụng không rõ nguồn gốc"* nếu hệ thống hỏi.
-   - Nếu chạy backend trên máy tính cùng cáp USB: bật *USB Debugging* và chạy `adb reverse tcp:3000 tcp:3000` (hoặc build APK với `--dart-define=API_BASE_URL=https://<domain-backend>` nếu dùng server Render).
-3. **Cài trên Android Emulator (máy tính Windows):**
+   - Mở file `.apk` vừa tải và cho phép *"Cài đặt ứng dụng không rõ nguồn gốc"* nếu hệ thống hỏi.
+   - Mở ứng dụng **ArenaHub** và sử dụng trực tiếp toàn bộ chức năng mà không cần cài Docker hay máy tính.
+   - *(Lưu ý: do server sử dụng gói miễn phí của Render nên nếu sau 15 phút không có người dùng, lần mở đầu tiên có thể mất ~20–40 giây để server thức dậy; app đã cấu hình timeout phù hợp.)*
+3. **Cài trên Android Emulator (nếu test trên máy tính):**
    ```powershell
-   # 1. Khởi động Backend (Docker Desktop đang chạy)
-   docker compose up --build -d --wait
-
-   # 2. Cài APK vào máy ảo đang mở (Emulator tự trỏ tới http://10.0.2.2:3000)
-   adb install -r ArenaHub-v1.0.0-release.apk
+   adb install -r ArenaHub-v1.0.1-release.apk
    adb shell am start -n com.arenahub.arenahub/.MainActivity
    ```
 
@@ -105,7 +103,7 @@ Sao chép `.env.example` thành `.env` để tùy chỉnh:
 | Biến môi trường | Mặc định (Local) | Ý nghĩa |
 | --- | --- | --- |
 | `DEMO_MODE` | `true` | Bật/tắt bài viết mẫu khi DB trống (`false` trên production) |
-| `SIMULATOR_ENABLED` | `true` (Compose) / `false` (Render) | Bật/tắt 4 trận LIVE mô phỏng realtime để test/demo |
+| `SIMULATOR_ENABLED` | `false` | Tắt mặc định để chỉ hiển thị trận đấu thật (`true` nếu muốn bật chế độ mô phỏng để test nội bộ) |
 | `JWT_SECRET` | tự sinh ở dev | Khóa ký JWT (tối thiểu 32 ký tự trên production) |
 | `FOOTBALL_DATA_TOKEN` | *(trống)* | API key miễn phí từ Football-Data.org v4 (tùy chọn) |
 | `PANDASCORE_TOKEN` | *(trống)* | API key miễn phí từ PandaScore để đồng bộ lịch Esports thật (tùy chọn) |
@@ -134,7 +132,7 @@ Sao chép `.env.example` thành `.env` để tùy chỉnh:
 4. **Tab Trận đấu (`Trận đấu`):**
    - Bấm **Bảng xếp hạng & Đội bóng** ở đầu trang để xem BXH 7 giải và chạm vào từng CLB xem phong độ/lịch thi đấu.
    - Dùng thanh ngày ngang, nút `<` / `>` hoặc nút lịch giữa để xem lịch thi đấu và kết quả các ngày khác nhau; lọc theo *Đang diễn ra / Sắp diễn ra / Kết quả*.
-   - Chạm vào một trận đấu để xem diễn biến phút-theo-phút, thống kê hai đội, số người đang xem realtime và tham gia tab **Bình luận**. *(Với trận mô phỏng LIVE khi bật simulator, có thể bấm **Kích hoạt sự kiện mẫu** để kiểm thử nhảy tỷ số tức thời.)*
+   - Chạm vào một trận đấu để xem diễn biến phút-theo-phút, thống kê hai đội, số người đang xem realtime và tham gia tab **Bình luận**.
 5. **Tab Cá nhân (`Cá nhân`):**
    - Đăng ký / Đăng nhập tài khoản để bình luận và đồng bộ sở thích.
    - Vào **Theo dõi & thông báo** để bật nhắc lịch trước trận 15/30 phút và chọn loại thông báo muốn nhận.
@@ -166,11 +164,11 @@ Push-Location mobile_app
 # Build APK Debug (test nội bộ trên Emulator)
 flutter build apk --debug
 
-# Build APK Release tối ưu dung lượng (mặc định nối http://10.0.2.2:3000)
-flutter build apk --release
+# Build APK Release trỏ tới Backend Production (HTTPS)
+flutter build apk --release --dart-define=API_BASE_URL=https://arenahub-api-511b.onrender.com
 
-# Hoặc build APK Release trỏ tới Backend Production (HTTPS)
-# flutter build apk --release --dart-define=API_BASE_URL=https://arenahub-api.onrender.com
+# Hoặc build APK Release dùng với Backend Local (Android Emulator 10.0.2.2:3000)
+# flutter build apk --release
 
 Pop-Location
 ```

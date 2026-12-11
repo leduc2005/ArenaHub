@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v1.0.0)'
+        description: 'Release tag name (e.g. v1.0.1)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.1'
       api_base_url:
-        description: 'Optional API_BASE_URL override (leave blank for default Android emulator 10.0.2.2:3000)'
+        description: 'Backend API_BASE_URL (defaults to live Render server)'
         required: false
-        default: ''
+        default: 'https://arenahub-api-511b.onrender.com'
 
 permissions:
   contents: write
@@ -58,12 +58,11 @@ jobs:
         working-directory: mobile_app
         env:
           API_BASE_URL_OVERRIDE: ${{ inputs.api_base_url }}
+          DEFAULT_API_BASE_URL: https://arenahub-api-511b.onrender.com
         run: |
-          if [ -n "$API_BASE_URL_OVERRIDE" ]; then
-            flutter build apk --release --dart-define="API_BASE_URL=${API_BASE_URL_OVERRIDE}"
-          else
-            flutter build apk --release
-          fi
+          TARGET_API_URL="${API_BASE_URL_OVERRIDE:-$DEFAULT_API_BASE_URL}"
+          echo "Building release APK pointing to: ${TARGET_API_URL}"
+          flutter build apk --release --dart-define="API_BASE_URL=${TARGET_API_URL}"
 
       - name: Prepare Release Artifacts
         id: release_meta

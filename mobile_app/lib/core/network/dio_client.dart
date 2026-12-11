@@ -10,8 +10,12 @@ class DioClient {
             Dio(
               BaseOptions(
                 baseUrl: '$serverUrl/api/v1',
-                connectTimeout: const Duration(seconds: 6),
-                receiveTimeout: const Duration(seconds: 8),
+                connectTimeout: serverUrl.startsWith('https://')
+                    ? const Duration(seconds: 35)
+                    : const Duration(seconds: 8),
+                receiveTimeout: serverUrl.startsWith('https://')
+                    ? const Duration(seconds: 45)
+                    : const Duration(seconds: 12),
                 contentType: Headers.jsonContentType,
               ),
             ) {

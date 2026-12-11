@@ -13,10 +13,18 @@ export function currentSeasonRange(now = new Date()) {
   };
 }
 
+const databaseUrl = process.env.DATABASE_URL || '';
+const useSsl = Boolean(
+  process.env.PGSSLMODE === 'require' ||
+  /sslmode=require/i.test(databaseUrl) ||
+  (databaseUrl && !/@(localhost|127\.0\.0\.1|db)(:|\/)/i.test(databaseUrl))
+);
+
 export const db = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  connectionTimeoutMillis: 5000,
-  statement_timeout: 5000
+  connectionString: databaseUrl || undefined,
+  ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+  connectionTimeoutMillis: 15000,
+  statement_timeout: 15000
 });
 db.on('error', (error) => console.error('PostgreSQL connection:', error.message));
 
